@@ -36,6 +36,7 @@
 ../bgrabitmap/bgralazpaint.pas
 ../bgrabitmap/bgralazresource.pas
 ../bgrabitmap/bgralclbitmap.pas
+../bgrabitmap/bgralightness.pas
 ../bgrabitmap/bgralzpcommon.pas
 ../bgrabitmap/bgramatrix3d.pas
 ../bgrabitmap/bgramemdirectory.pas
@@ -48,6 +49,7 @@
 ../bgrabitmap/bgrapalette.pas
 ../bgrabitmap/bgrapapers.pas
 ../bgrabitmap/bgrapath.pas
+../bgrabitmap/bgrapdf.pas
 ../bgrabitmap/bgrapen.pas
 ../bgrabitmap/bgraphongtypes.pas
 ../bgrabitmap/bgraphoxo.pas
@@ -63,6 +65,7 @@
 ../bgrabitmap/bgrareadlzp.pas
 ../bgrabitmap/bgrareadpcx.pas
 ../bgrabitmap/bgrareadpng.pas
+../bgrabitmap/bgrareadpnm.pas
 ../bgrabitmap/bgrareadpsd.pas
 ../bgrabitmap/bgrareadtga.pas
 ../bgrabitmap/bgrareadtiff.pas

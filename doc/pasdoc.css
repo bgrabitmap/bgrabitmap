@@ -276,8 +276,27 @@ td.itemname {white-space:nowrap; }
 td.itemunit {white-space:nowrap; }
 td.itemdesc { width:100%; }
 
-.nodescription, .inheritdescription { color: #c70; }
-.inheritdescription { display: none; }
+.nodescription { color: #c70; }
+.inheritdescription { color: #999; font-size: 0.9em; font-style: italic; }
+
+/* Visibility badges of PasDoc 1.0: small colored squares instead of text */
+.badge {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  font-size: 0;
+  vertical-align: middle;
+}
+.badge.vis-public    { background-color: #198754; }
+.badge.vis-published { background-color: #0d6efd; }
+.badge.vis-protected { background-color: #fd7e14; }
+.badge.vis-private   { background-color: #dc3545; }
+.badge.vis-automated { background-color: #6c757d; }
+
+/* Link to the source code line */
+p.source_position { margin: 0.3em 0 0 0; font-size: 0.85em; }
+p.source_position a { color: #999; }
 dl.parameters dt {
   color:blue;
 }
