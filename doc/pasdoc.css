@@ -404,3 +404,13 @@ table.table_tag th > p:first-child,
 table.table_tag td > p:last-child,
 table.table_tag th > p:last-child,
        td.itemdesc > p:last-child { margin-bottom: 0em; }
+
+/* Sand theme, matching the website */
+body { background-color: #f4ead5; }
+p { color: #5f5445; }
+.navigation { background-color: #fbf6ea; border-color: #e0d0ad; }
+.sections { background: #f4ead5; }
+.sections .one_section a { border-bottom-color: #f4ead5; }
+tr.list, table.table_tag tr:nth-child(odd) { background: #fbf6ea; }
+tr.list2, table.table_tag tr:nth-child(even) { background: #f7efdd; }
+pre.longcode, pre.preformatted { background-color: #fbf6ea; }
