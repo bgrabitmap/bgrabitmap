@@ -13,8 +13,6 @@ uses
 type
   {* Drawer implementation that is colorspace agnostic }
 
-  { TUniversalDrawer }
-
   TUniversalDrawer = class(TCustomUniversalDrawer)
 
     class function GetMaxColorChannelDepth(ADest: TCustomUniversalBitmap): byte;

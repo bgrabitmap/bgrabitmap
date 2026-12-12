@@ -15,8 +15,6 @@ type
 
     To read animations, use TAvifReader of AvifBGRA unit }
 
-  { TBGRAReaderAvif }
-
   TBGRAReaderAvif = class(TFPCustomImageReader)
   protected
     procedure InternalRead(Str: TStream; Img: TFPCustomImage); override;

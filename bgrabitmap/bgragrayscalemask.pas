@@ -53,8 +53,6 @@ begin
 end;
 ```}
 
-  { TGrayscaleMask }
-
   TGrayscaleMask = class(specialize TGenericUniversalBitmap<TByteMask,TByteMaskColorspace>)
   private
      function GetScanLine(Y: Integer): PByte; inline;
@@ -65,87 +63,149 @@ end;
      function InternalGetPixel256(ix,iy: int32or64; iFactX,iFactY: int32or64; smoothBorder: boolean): TByteMask;
      procedure Init; override;
   public
+     {** Interpolation used when the mask is read as a scanner at non-integer coordinates (`ScanAt`, `ScanAtMask`). Linear by default }
      ScanInterpolationFilter: TResampleFilter;
 
+     {** Creates a mask of the given size, filled with `AValue` (0 is black, 255 is white) }
      constructor Create(AWidth,AHeight: Integer; AValue: byte); overload;
+     {** Creates a mask of the size of `ABitmap`, with the values of one of its channels. For example `cAlpha` gives the shape of the image and `cGreen` approximates its brightness }
      constructor Create(ABitmap: TBGRACustomBitmap; AChannel: TChannel); overload;
+     {** Creates a smaller mask from the green channel of `ABitmap`, averaging the pixels. The size cannot be greater than the size of `ABitmap`, otherwise an exception is raised }
      constructor CreateDownSample(ABitmap: TBGRACustomBitmap; AWidth,AHeight: integer);
+     {** Creates a smaller mask by averaging the pixels of `ABitmap`. The size cannot be greater than the size of `ABitmap`, otherwise an exception is raised }
      constructor CreateDownSample(ABitmap: TGrayscaleMask; AWidth,AHeight: integer);
+     {** Creates a mask of size `AWidth` x `AHeight` by averaging the green channel of `ABitmap` in the rectangle `ASourceRect` }
      constructor CreateDownSample(ABitmap: TBGRACustomBitmap; AWidth,AHeight: integer; ASourceRect: TRect);
+     {** Creates a mask of size `AWidth` x `AHeight` by averaging the pixels of `ABitmap` in the rectangle `ASourceRect` }
      constructor CreateDownSample(ABitmap: TGrayscaleMask; AWidth,AHeight: integer; ASourceRect: TRect);
+     {** Resizes the mask to the size of `ABitmap` and copies its pixels }
      procedure CopyFrom(ABitmap: TGrayscaleMask); overload;
+     {** Resizes the mask to the size of `ABitmap` and copies the values of the channel `AChannel` }
      procedure CopyFrom(ABitmap: TBGRACustomBitmap; AChannel: TChannel); overload;
+     {** Copies the properties, including `ScanInterpolationFilter` if `ABitmap` is a mask }
      procedure CopyPropertiesTo(ABitmap: TCustomUniversalBitmap); override;
+     {** Returns the smallest rectangle containing all non-zero pixels, or an empty rectangle if the mask is black }
      function GetImageBounds: TRect; overload; override;
+     {** Returns the smallest rectangle within `ARect` containing all pixels different from `ANothingValue`. The mask has a single channel: any channel except `cAlpha` can be given, `cAlpha` raises an exception }
      function GetImageBoundsWithin(const ARect: TRect; Channel: TChannel = cAlpha; ANothingValue: Byte = 0): TRect; overload; override;
+     {** Returns the smallest rectangle within `ARect` containing all pixels different from `ANothingValue`. `Channels` must not contain `cAlpha` }
      function GetImageBoundsWithin(const ARect: TRect; Channels: TChannels; ANothingValue: Byte = 0): TRect; overload; override;
 
+     {** Makes a brush that sets the value `AColor`, or combines it with xor if `ADrawMode` is `dmXor`. The mask has no transparency, so other draw modes are equivalent to `dmSet`, except at antialiased edges where values are interpolated }
      class procedure SolidBrush(out ABrush: TUniversalBrush; const AColor: TByteMask; ADrawMode: TDrawMode = dmDrawWithTransparency); override;
+     {** Makes a brush that copies the values of `AScanner`, converted to grayscale if needed, or combines them with xor if `ADrawMode` is `dmXor` }
      class procedure ScannerBrush(out ABrush: TUniversalBrush; AScanner: IBGRAScanner; ADrawMode: TDrawMode = dmDrawWithTransparency;
                                   AOffsetX: integer = 0; AOffsetY: integer = 0); override;
+     {** Makes a brush that multiplies the values by the mask given by `AScanner` }
      class procedure MaskBrush(out ABrush: TUniversalBrush; AScanner: IBGRAScanner;
                                AOffsetX: integer = 0; AOffsetY: integer = 0); override;
+     {** Makes a brush that darkens the values towards zero, by a factor `AAlpha` from 0 to 65535 }
      class procedure EraseBrush(out ABrush: TUniversalBrush; AAlpha: Word); override;
+     {** Makes a brush that multiplies the values by `AAlpha` (0 to 65535) }
      class procedure AlphaBrush(out ABrush: TUniversalBrush; AAlpha: Word); override;
 
+     {** Copies the mask to `ABitmap` at (`X`, `Y`) as opaque gray pixels, replacing the content. If `AGammaCorrection` is True, values are converted from linear to sRGB, so that the brightness looks the same }
      procedure Draw(ABitmap: TBGRACustomBitmap; X,Y: Integer; AGammaCorrection: boolean = false);
+     {** Draws the color `c` on `ABitmap` at (`X`, `Y`), using the mask as opacity: white pixels are filled, black pixels are left unchanged }
      procedure DrawAsAlpha(ABitmap: TBGRACustomBitmap; X,Y: Integer; const c: TBGRAPixel); overload;
+     {** Draws `texture` on `ABitmap` at (`X`, `Y`), using the mask as opacity }
      procedure DrawAsAlpha(ABitmap: TBGRACustomBitmap; X,Y: Integer; texture: IBGRAScanner); overload;
+     {** Returns the value of a pixel. Raises `ERangeError` if the coordinates are out of bounds }
      function GetPixel(X,Y: integer): byte; overload;
+     {** Sets the value of a pixel. Raises `ERangeError` if the coordinates are out of bounds }
      procedure SetPixel(X,Y: integer; AValue: byte);
+     {** Address of the first pixel of row `Y`, one byte per pixel }
      property ScanLine[Y: Integer]: PByte read GetScanLine;
+     {** Address of the pixel data, one byte per pixel. Rows may be stored bottom to top (see `LineOrder`) }
      property Data: PByte read FDataByte;
 
+     {** Returns the value at a non-integer position, interpolated with `AResampleFilter`. Pixel centers are at integer coordinates. Outside of the mask, the value is black }
      function GetPixel(x, y: single; AResampleFilter: TResampleFilter = rfLinear; smoothBorder: boolean = true): TByteMask; overload;
+     {** Returns the value at the position (`x` + `fracX256`/256, `y` + `fracY256`/256), interpolated with `AResampleFilter` }
      function GetPixel256(x, y, fracX256,fracY256: int32or64; AResampleFilter: TResampleFilter = rfLinear; smoothBorder: boolean = true): TByteMask;
 
+     {** Scanner function: returns the address of the next pixels, without conversion }
      procedure ScanNextMaskChunk(var ACount: integer; out AMask: PByteMask; out AStride: integer); override;
+     {** Scanner function: returns the value at (`X`, `Y`), the mask being repeated as a tile }
      function ScanAtIntegerMask(X,Y: integer): TByteMask; override;
+     {** Scanner function: returns the value at (`X`, `Y`), interpolated with `ScanInterpolationFilter`, the mask being repeated as a tile }
      function ScanAtMask(X,Y: Single): TByteMask; override;
+     {** Scanner function: returns the value at (`X`, `Y`) as an opaque gray color, converted to sRGB }
      function ScanAtInteger(X, Y: integer): TBGRAPixel; override;
+     {** Scanner function: returns the interpolated value at (`X`, `Y`) as an opaque gray color, converted to sRGB }
      function ScanAt(X, Y: Single): TBGRAPixel; override;
 
      {inplace filters}
+     {** Inverts the values: black becomes white and white becomes black }
      procedure Negative;
+     {** Inverts the values in the rectangle `ABounds` }
      procedure NegativeRect(ABounds: TRect);
+     {** Stretches the values so that the darkest is 0 and the brightest is 255 }
      procedure InplaceNormalize; overload;
+     {** Stretches the values in the rectangle `ABounds` so that the darkest is 0 and the brightest is 255. If all values are equal and neither 0 nor 255, they become 255 }
      procedure InplaceNormalize(ABounds: TRect); overload;
 
      //return type helpers
+     {** Creates an empty mask }
      function NewBitmap: TGrayscaleMask; overload; override;
+     {** Creates a black mask of the given size }
      function NewBitmap(AWidth, AHeight: integer): TGrayscaleMask; overload; override;
+     {** Creates a mask of the given size filled with `Color` }
      function NewBitmap(AWidth, AHeight: integer; const Color: TByteMask): TGrayscaleMask; overload; override;
+     {** Creates a mask of the given size filled with the value at the address `AColor` }
      function NewBitmap(AWidth, AHeight: integer; AColor: Pointer): TGrayscaleMask; overload; override;
+     {** Increments the reference count and returns this mask. Each reference is released with `FreeReference` }
      function NewReference: TGrayscaleMask; override;
+     {** Returns this mask if it has only one reference, otherwise releases the reference and returns a copy }
      function GetUnique: TGrayscaleMask; override;
+     {** Returns a copy of the mask, with its properties if `DuplicateProperties` is True }
      function Duplicate(DuplicateProperties: Boolean = False): TGrayscaleMask; overload; override;
 
+     {** Returns a new mask with the content of the rectangle `ARect`. If `ATile` is True, the parts outside of the mask are taken by repeating it }
      function GetPart(const ARect: TRect; ACopyProperties: Boolean=False; ATile: Boolean=True): TGrayscaleMask; overload; override;
+     {** Returns a new mask with the content of a rectangle given in physical units }
      function GetPart(const ARect: TPhysicalRect; PreserveMoreData: Boolean=False;
                       ACopyProperties: Boolean=False; ATile: Boolean=True): TGrayscaleMask; overload; override;
 
+     {** Creates a mask containing the pattern of `ABrushStyle`, to be used as a texture }
      function CreateBrushTexture(ABrushStyle: TBrushStyle; APatternColor, ABackgroundColor: TByteMask;
                  AWidth: integer = 8; AHeight: integer = 8; APenWidth: single = 1): TGrayscaleMask; override;
+     {** Returns a new mask rotated by 90 degrees clockwise }
      function RotateCW(ACopyProperties: Boolean=False): TGrayscaleMask; override;
+     {** Returns a new mask rotated by 90 degrees counter-clockwise }
      function RotateCCW(ACopyProperties: Boolean=False): TGrayscaleMask; override;
+     {** Returns a new mask rotated by 180 degrees }
      function RotateUD(ACopyProperties: Boolean=False): TGrayscaleMask; override;
+     {** Returns a new mask where edges are dark and uniform areas are white. `ABorderValue` is the value assumed outside of the mask }
      function FilterContour(ABorderValue: byte = 0): TGrayscaleMask;
      {$IFNDEF BGRABITMAP_CORE}
+     {** Returns a blurred copy of the mask, with the same radius in both directions }
      function FilterBlurRadial(radius: single; blurType: TRadialBlurType; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a copy of the mask blurred in the rectangle `ABounds` }
      function FilterBlurRadial(const ABounds: TRect; radius: single; blurType: TRadialBlurType; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a blurred copy of the mask, with different radii horizontally and vertically }
      function FilterBlurRadial(radiusX, radiusY: single; blurType: TRadialBlurType; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a copy of the mask blurred in the rectangle `ABounds`, with different radii horizontally and vertically }
      function FilterBlurRadial(const ABounds: TRect; radiusX, radiusY: single; blurType: TRadialBlurType; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a copy of the mask blurred along a direction given by `angle` in degrees. If `oriented` is True, the weights vary along the line, which gives a trail effect }
      function FilterBlurMotion(distance: single; angle: single; oriented: boolean; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a copy of the mask blurred along a direction, in the rectangle `ABounds` }
      function FilterBlurMotion(const ABounds: TRect; distance: single; angle: single; oriented: boolean; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a copy blurred with a custom kernel given by `mask` }
      function FilterCustomBlur(mask: TCustomUniversalBitmap; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a copy blurred with a custom kernel given by `mask`, in the rectangle `ABounds` }
      function FilterCustomBlur(const ABounds: TRect; mask: TCustomUniversalBitmap; ACopyProperties: Boolean=False): TGrayscaleMask; overload; override;
+     {** Returns a new mask where the content is deformed as if projected on a sphere, inside an ellipse filling the mask }
      function FilterSphere: TGrayscaleMask;
+     {** Returns a new mask where the content is deformed as if projected on a vertical cylinder }
      function FilterCylinder: TGrayscaleMask;
      {$ENDIF}
   end;
 
 procedure DownSamplePutImageGrayscale(sourceData: PByte; sourcePixelSize: Int32or64; sourceRowDelta: Int32or64; sourceWidth, sourceHeight: Int32or64; dest: TGrayscaleMask; ADestRect: TRect); overload;
+{** Reduces the green channel of `source` into the rectangle `ADestRect` of `dest`, averaging the pixels }
 procedure DownSamplePutImageGrayscale(source: TBGRACustomBitmap; dest: TGrayscaleMask; ADestRect: TRect); overload;
+{** Reduces `source` into the rectangle `ADestRect` of `dest`, averaging the pixels }
 procedure DownSamplePutImageGrayscale(source: TGrayscaleMask; dest: TGrayscaleMask; ADestRect: TRect); overload;
 procedure DownSamplePutImageGrayscale(source: TBGRACustomBitmap; dest: TGrayscaleMask; ADestRect: TRect; ASourceRect: TRect); overload;
 procedure DownSamplePutImageGrayscale(source: TGrayscaleMask; dest: TGrayscaleMask; ADestRect: TRect; ASourceRect: TRect); overload;
@@ -155,7 +215,9 @@ procedure BGRAFillClearTypeGrayscaleMask(dest: TBGRACustomBitmap; x,
   texture: IBGRAScanner; RGBOrder: boolean);
 
 const
+  {** Mask value 0, fully transparent when the mask is applied }
   ByteMaskBlack : TByteMask = (gray:0);
+  {** Mask value 255, fully opaque when the mask is applied }
   ByteMaskWhite : TByteMask = (gray:255);
 
 operator = (const c1, c2: TByteMask): boolean; inline;

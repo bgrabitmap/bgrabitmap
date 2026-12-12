@@ -73,8 +73,6 @@ type
 
   { Reader for TIFF format }
 
-  { TBGRAReaderTiff }
-
   TBGRAReaderTiff = class(TFPCustomImageReader)
   private
     FCheckIFDOrder: TTiffCheckIFDOrder;

@@ -21,8 +21,6 @@ type
 
   { Image reader for ICO and CUR format }
 
-  { TBGRAReaderIcoOrCur }
-
   TBGRAReaderIcoOrCur = class(TFPCustomImageReader)
   protected
     procedure InternalRead({%H-}Str: TStream; {%H-}Img: TFPCustomImage); override;

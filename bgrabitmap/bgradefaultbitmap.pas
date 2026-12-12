@@ -31,8 +31,6 @@ type
     widgetset.
   }
 
-  { TBGRADefaultBitmap }
-
   TBGRADefaultBitmap = class(TBGRACustomBitmap)
   private
     { Bounds checking which are shared by drawing functions. These functions check

@@ -13,8 +13,6 @@ uses
 type
   { Reader for LZP image format (flattened) }
 
-  { TBGRAReaderLazPaint }
-
   TBGRAReaderLazPaint = class(TFPCustomImageReader)
   protected
     FHeight: integer;

@@ -12,11 +12,24 @@ There are various ways to install.
 - Use [Online Package Manager](http://wiki.lazarus.freepascal.org/Online_Package_Manager) in Lazarus.
 - Get a fresh installation of Lazarus and BGRABitmap with [FPCUpDeluxe](http://wiki.lazarus.freepascal.org/fpcupdeluxe).
 
-The source code can be browser on the [repository](https://github.com/bgrabitmap/bgrabitmap).
+The source code can be browsed on the [repository](https://github.com/bgrabitmap/bgrabitmap).
 
 @section(1 Start Quick start)
 
 Include BGRABitmap and BGRABitmapTypes in the **uses** clause. If you are using LCL types, add also BGRAGraphics unit.
+
+```pascal
+uses BGRABitmap, BGRABitmapTypes;
+
+var
+  bmp: TBGRABitmap;
+begin
+  bmp := TBGRABitmap.Create(200, 100, BGRAWhite);
+  bmp.FillEllipseAntialias(100, 50, 80, 40, BGRA(0, 121, 107));
+  bmp.SaveToFile('ellipse.png');
+  bmp.Free;
+end;
+```
 
 Create TBGRABitmap instances for each image. This class derives from TBGRACustomBitmap.
 
@@ -24,7 +37,28 @@ The **CanvasBGRA** property of type TBGRACanvas provides a canvas with opacity a
 
 The **Canvas2D** property of type TBGRACanvas2D provides a canvas with 2d transformation and [similar to HTML5](https://wiki.freepascal.org/BGRABitmap_tutorial_14).
 
+The website has [pages with examples](https://bgrabitmap.github.io/#linkFeatures) for each kind of feature:
+
+- [Advanced drawing](https://bgrabitmap.github.io/features/drawing.html): shapes, gradients, text and the HTML5-like canvas
+- [Layers](https://bgrabitmap.github.io/features/layers.html): blend modes and layered files
+- [Image adjustments](https://bgrabitmap.github.io/features/filters.html): filters and direct pixel access
+- [Vectorial shapes](https://bgrabitmap.github.io/features/vector.html): SVG and paths
+- [Transparency](https://bgrabitmap.github.io/features/transparency.html): alpha channel, masks and PNG files
+- [Performance](https://bgrabitmap.github.io/features/performance.html): tips to keep drawing fast
+
 Here is a nice [introduction to BGRABitmap](https://msegui.net/tutoriels/bgrabitmap-lazarus/tutoriel.html) in French.
+
+@section(1 MainClasses Main classes)
+
+- TBGRABitmap (unit BGRABitmap): image with an alpha channel, with drawing functions and filters. Its methods are inherited from TBGRADefaultBitmap, TBGRACustomBitmap and TCustomUniversalBitmap.
+- TBGRACanvas2D (unit BGRACanvas2D): canvas similar to HTML5, given by the **Canvas2D** property.
+- TBGRAPath (unit BGRAPath): path made of lines, curves and arcs, that can also be defined with SVG syntax.
+- TBGRASVG (unit BGRASVG): reads, draws, edits and writes SVG files.
+- TBGRALayeredBitmap (unit BGRALayers): image made of layers. File formats with layers are registered in units such as BGRAOpenRaster and BGRALazPaint.
+- TGrayscaleMask (unit BGRAGrayscaleMask): mask with one byte per pixel, to apply transparency.
+- TBGRAGradientScanner (unit BGRAGradientScanner): gradient that can be used to fill shapes.
+- TBGRAAnimatedGif (unit BGRAAnimatedGif): animated GIF images.
+- BGRATransform unit: affine transformations, used to move, rotate and scale.
 
 @section(1 PixelFormats Pixel formats)
 
@@ -32,8 +66,10 @@ Here is a nice [introduction to BGRABitmap](https://msegui.net/tutoriels/bgrabit
 - TGrayscaleMask: linear 8 bit grayscale. It now has drawing functions, so you can prepare a mask in 8 bit per pixel, avoiding to consume memory
 - TExpandedBitmap: linear RGB, 16 bit per channel. It has more precision than TBGRABitmap and is linear, so that dmLinearBlend and dmDrawWithTransparency are equivalent.
 - TLinearRGBABitmap: linear RGB, 32 bit per channel (single precision float). It has even more precision. Not really recommended though as it uses a lot of memory.
-- TWordXYZABitmap: XYZ, 16 bit per channel. Can store any real and reflect color with great precision (see below for remarks about XYZ).
+- TWordXYZABitmap: XYZ, 16 bit per channel. Can store any real and reflected color with great precision (see remarks about XYZ below).
 - TXYZABitmap: XYZ, 32 bit per channel (single precision float). It has even more precision and also a wider range, so that it can store fluorescent colors and light sources that would otherwise saturate.
+
+XYZ describes colors as they are perceived, independently of any screen, Y being the luminance. Converting from or to XYZ depends on a reference white, which is D50 with a 2° observer by default. It can be changed with SetReferenceWhite.
 
 @section(1 Resources More resources)
 

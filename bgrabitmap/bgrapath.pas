@@ -103,19 +103,32 @@ type
     function GetCurrentCoord: TPointF; override;
     function GetPath: TBGRAPath; virtual;
   public
+    {** Creates a cursor at the start of `APath`. Curves are followed with the precision `AAcceptedDeviation`. Modifying the path while a cursor exists raises an exception }
     constructor Create(APath: TBGRAPath; AAcceptedDeviation: single = DefaultDeviation);
+    {** Moves along the path and returns the distance actually travelled. If `ACanJump` is True, the cursor can go to the next sub-path }
     function MoveForward(ADistance: single; ACanJump: boolean = true): single; override;
+    {** Moves backward along the path and returns the distance actually travelled }
     function MoveBackward(ADistance: single; ACanJump: boolean = true): single; override;
     destructor Destroy; override;
+    {** Current position }
     property CurrentCoordinate: TPointF read GetCurrentCoord;
+    {** Unit vector giving the direction of the path at the current position }
     property CurrentTangent: TPointF read GetCurrentTangent;
+    {** Distance from the start of the path. Setting it moves the cursor }
     property Position: single read GetArcPos write SetArcPos;
+    {** Total length of the path }
     property PathLength: single read GetPathLength;
+    {** Path being browsed }
     property Path: TBGRAPath read GetPath;
+    {** Bounding rectangle of the path }
     property Bounds: TRectF read GetBounds;
+    {** Starting point of the path }
     property StartCoordinate: TPointF read GetStartCoordinate;
+    {** Whether the cursor goes around closed sub-paths instead of leaving them }
     property LoopClosedShapes: boolean read GetLoopClosedShapes write SetLoopClosedShapes;
+    {** Whether the cursor goes back to the start when reaching the end of the path }
     property LoopPath: boolean read GetLoopPath write SetLoopPath;
+    {** Precision used to follow curves: maximum distance between a curve and the lines approximating it }
     property AcceptedDeviation: single read FAcceptedDeviation;
   end;
 
@@ -190,52 +203,98 @@ end;
     function CorrectAcceptedDeviation(AAcceptedDeviation: single; const AMatrix: TAffineMatrix): single;
     procedure InternalCopyToReversed(dest: IBGRAPath; const AMatrix: TAffineMatrix; ATransform: boolean; AAcceptedDeviation: single);
   public
+    {** Creates an empty path }
     constructor Create; overload; override;
+    {** Creates a path from SVG path data, for example `'M 10 10 L 50 10 Z'` }
     constructor Create(ASvgString: string); overload;
+    {** Creates a path from points, as with `SetPoints` }
     constructor Create(const APoints: ArrayOfTPointF); overload;
+    {** Creates a path with a copy of the content of `APath` }
     constructor Create(APath: IBGRAPath); overload;
     destructor Destroy; override;
+    {** Clears the path. The current transformation is kept }
     procedure beginPath; override;
+    {** Starts a new sub-path: the next element will not be connected to the previous one }
     procedure beginSubPath;
+    {** Closes the current sub-path with a line to its starting point }
     procedure closePath; override;
+    {** Translates the points added afterwards. Transformations combine as in an HTML canvas: the last one called applies first to the coordinates }
     procedure translate(x,y: single);
+    {** Removes the transformation, so that the points added afterwards are stored as they are }
     procedure resetTransform;
+    {** Rotates the points added afterwards around the origin, by an angle in radians, clockwise }
     procedure rotate(angleRadCW: single); overload;
+    {** Rotates the points added afterwards around the origin, by an angle in degrees, clockwise }
     procedure rotateDeg(angleDeg: single); overload;
+    {** Rotates the points added afterwards around `center`, by an angle in radians, clockwise }
     procedure rotate(angleRadCW: single; center: TPointF); overload;
+    {** Rotates the points added afterwards around `center`, by an angle in degrees, clockwise }
     procedure rotateDeg(angleDeg: single; center: TPointF); overload;
+    {** Scales the points added afterwards. Scaling is the same in both directions, so that arcs remain arcs }
     procedure scale(factor: single);
+    {** Starts a new sub-path at (`x`, `y`). Two consecutive moves keep only the last one }
     procedure moveTo(x,y: single); overload;
+    {** Adds a line from the current point to (`x`, `y`). Without current point, it is a move }
     procedure lineTo(x,y: single); overload;
+    {** Starts a new sub-path at `pt` }
     procedure moveTo(constref pt: TPointF); overload; override;
+    {** Adds a line from the current point to `pt`. Without current point, it is a move }
     procedure lineTo(constref pt: TPointF); overload; override;
+    {** Starts a new sub-path with lines going through `pts` }
     procedure polyline(const pts: array of TPointF);
+    {** Adds lines from the current point going through `pts` }
     procedure polylineTo(const pts: array of TPointF); override;
+    {** Adds a closed sub-path going through `pts` }
     procedure polygon(const pts: array of TPointF);
+    {** Adds a quadratic Bézier curve from the current point to (`x`, `y`), with the control point (`cpx`, `cpy`) }
     procedure quadraticCurveTo(cpx,cpy,x,y: single); overload;
+    {** Adds a quadratic Bézier curve from the current point to `pt`, with the control point `cp` }
     procedure quadraticCurveTo(constref cp,pt: TPointF); overload; override;
+    {** Starts a new sub-path with a quadratic Bézier curve }
     procedure quadraticCurve(const curve: TQuadraticBezierCurve); overload;
+    {** Starts a new sub-path with a quadratic Bézier curve from `p1` to `p2`, with the control point `cp` }
     procedure quadraticCurve(p1,cp,p2: TPointF); overload;
+    {** Adds a quadratic Bézier curve to (`x`, `y`), whose control point is the reflection of the previous one, so that the junction is smooth (SVG command T) }
     procedure smoothQuadraticCurveTo(x,y: single); overload;
+    {** Adds a quadratic Bézier curve to `pt`, whose control point is the reflection of the previous one }
     procedure smoothQuadraticCurveTo(const pt: TPointF); overload;
+    {** Adds a cubic Bézier curve from the current point to (`x`, `y`), with two control points }
     procedure bezierCurveTo(cp1x,cp1y,cp2x,cp2y,x,y: single); overload;
+    {** Adds a cubic Bézier curve from the current point to `pt`, with the control points `cp1` and `cp2` }
     procedure bezierCurveTo(constref cp1,cp2,pt: TPointF); overload; override;
+    {** Starts a new sub-path with a cubic Bézier curve }
     procedure bezierCurve(const curve: TCubicBezierCurve); overload;
+    {** Starts a new sub-path with a cubic Bézier curve from `p1` to `p2`, with the control points `cp1` and `cp2` }
     procedure bezierCurve(p1,cp1,cp2,p2: TPointF); overload;
+    {** Adds a cubic Bézier curve to (`x`, `y`), whose first control point is the reflection of the previous one, so that the junction is smooth (SVG command S) }
     procedure smoothBezierCurveTo(cp2x,cp2y,x,y: single); overload;
+    {** Adds a cubic Bézier curve to `pt`, whose first control point is the reflection of the previous one }
     procedure smoothBezierCurveTo(const cp2,pt: TPointF); overload;
+    {** Adds a closed rectangle with its top-left corner at (`x`, `y`) and the size `w` x `h` }
     procedure rect(x,y,w,h: single);
+    {** Adds a closed rectangle with rounded corners. The radius is reduced if it is more than half of the width or height }
     procedure roundRect(x,y,w,h,radius: single);
+    {** Adds a circular arc centered on (`cx`, `cy`). Angles are in radians, clockwise, 0 being to the right. If there is a current point, a line joins it to the start of the arc }
     procedure arc(cx, cy, radius, startAngleRadCW, endAngleRadCW: single; anticlockwise: boolean); overload;
+    {** Adds a circular arc going clockwise. Angles are in radians, clockwise, 0 being to the right }
     procedure arc(cx, cy, radius, startAngleRadCW, endAngleRadCW: single); overload;
+    {** Adds a circular arc centered on (`cx`, `cy`). Angles are in degrees, clockwise, 0 being at the top }
     procedure arcDeg(cx, cy, radius, startAngleDeg, endAngleDeg: single; anticlockwise: boolean); overload;
+    {** Adds a circular arc going clockwise. Angles are in degrees, clockwise, 0 being at the top }
     procedure arcDeg(cx, cy, radius, startAngleDeg, endAngleDeg: single); overload;
+    {** Adds a rounded corner as in an HTML canvas: a line from the current point towards (`x1`, `y1`), then an arc of the given radius, tangent to this line and to the line from (`x1`, `y1`) to (`x2`, `y2`). The path ends at the end of the arc. Right after a change of transformation, the previous point is not known and the corner starts at (`x1`, `y1`) }
     procedure arcTo(x1, y1, x2, y2, radius: single); overload;
+    {** Adds a rounded corner at `p1`, between the current point and `p2`, as in an HTML canvas }
     procedure arcTo(const p1,p2: TPointF; radius: single); overload;
+    {** Adds an elliptic arc. If there is a current point, a line joins it to the start of the arc }
     procedure arc(constref arcDef: TArcDef); overload; override;
+    {** Adds an elliptic arc going clockwise, with the radii `rx` and `ry`, the ellipse being rotated by `xAngleRadCW` }
     procedure arc(cx, cy, rx,ry: single; xAngleRadCW, startAngleRadCW, endAngleRadCW: single); overload;
+    {** Adds an elliptic arc with the radii `rx` and `ry`, the ellipse being rotated by `xAngleRadCW` }
     procedure arc(cx, cy, rx,ry, xAngleRadCW, startAngleRadCW, endAngleRadCW: single; anticlockwise: boolean); overload;
+    {** Adds an elliptic arc from the current point to (`x`, `y`), as the SVG command A. Among the possible arcs, `largeArc` and `anticlockwise` select one }
     procedure arcTo(rx,ry, xAngleRadCW: single; largeArc, anticlockwise: boolean; x,y:single); overload;
+    {** Adds the content of the path to `dest` }
     procedure copyTo(dest: IBGRAPath); override; overload;
     { Copies the path to the destination after applying a transformation to
       its coordinates. Lines and curves are transformed exactly, arcs and
@@ -260,37 +319,69 @@ end;
       by SaveToStream. The current transformation is reset. An exception is
       raised if the data is invalid. }
     procedure LoadFromStream(AStream: TStream);
+    {** Adds SVG path data, for example `'M 10 10 L 50 10 Z'`. The current transformation applies to its coordinates }
     procedure addPath(const AValue: string); overload;
+    {** Adds the content of `source`, with the current transformation }
     procedure addPath(source: IBGRAPath); overload;
+    {** Adds a smooth open curve going through or near `pts`, depending on `style` }
     procedure openedSpline(const pts: array of TPointF; style: TSplineStyle); override;
+    {** Adds a smooth closed curve going through or near `pts`, depending on `style` }
     procedure closedSpline(const pts: array of TPointF; style: TSplineStyle); override;
+    {** Path as SVG path data. Setting it clears the path and resets the transformation. The coordinates are the stored ones, that is to say after transformation }
     property SvgString: string read GetSvgString write SetSvgString;
+    {** Returns the length of the path. `AAcceptedDeviation` is the maximum distance between curves and the lines approximating them }
     function ComputeLength(AAcceptedDeviation: single = DefaultDeviation): single;
+    {** Returns the path as a polygon, with curves converted to lines. Sub-paths are separated by `EmptyPointF`, and a closed sub-path ends with its first point. `AAcceptedDeviation` is the maximum distance between curves and the lines approximating them }
     function ToPoints(AAcceptedDeviation: single = DefaultDeviation): ArrayOfTPointF; overload;
+    {** Returns the path as a polygon after transforming it with `AMatrix` }
     function ToPoints(AMatrix: TAffineMatrix; AAcceptedDeviation: single = DefaultDeviation): ArrayOfTPointF; overload;
+    {** Returns True if the path contains nothing }
     function IsEmpty: boolean;
+    {** Returns the bounding rectangle of the path }
     function GetBounds(AAcceptedDeviation: single = DefaultDeviation): TRectF;
+    {** Replaces the content with lines through `APoints`. `EmptyPointF` starts a new sub-path, and a sub-path coming back to its first point is closed. This is the reverse of `ToPoints` }
     procedure SetPoints(const APoints: ArrayOfTPointF);
+    {** Draws the outline of the path with antialiasing, using the pen settings of `ABitmap` (`JoinStyle`, `LineCap`, `PenStyle` and arrows) }
     procedure stroke(ABitmap: TBGRACustomBitmap; AColor: TBGRAPixel; AWidth: single; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Draws the outline of the path with a texture, using the pen settings of `ABitmap` }
     procedure stroke(ABitmap: TBGRACustomBitmap; ATexture: IBGRAScanner; AWidth: single; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Draws the outline of the path translated by (`x`, `y`) }
     procedure stroke(ABitmap: TBGRACustomBitmap; x,y: single; AColor: TBGRAPixel; AWidth: single; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Draws the outline of the path translated by (`x`, `y`), with a texture }
     procedure stroke(ABitmap: TBGRACustomBitmap; x,y: single; ATexture: IBGRAScanner; AWidth: single; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Draws the outline of the path transformed by `AMatrix`. The pen width is not transformed }
     procedure stroke(ABitmap: TBGRACustomBitmap; const AMatrix: TAffineMatrix; AColor: TBGRAPixel; AWidth: single; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Draws the outline of the path transformed by `AMatrix`, with a texture }
     procedure stroke(ABitmap: TBGRACustomBitmap; const AMatrix: TAffineMatrix; ATexture: IBGRAScanner; AWidth: single; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Calls `ADrawProc` for each sub-path, with its points and whether it is closed }
     procedure stroke(ADrawProc: TBGRAPathDrawProc; AData: pointer); overload; override;
+    {** Calls `ADrawProc` for each sub-path transformed by `AMatrix` }
     procedure stroke(ADrawProc: TBGRAPathDrawProc; const AMatrix: TAffineMatrix; AData: pointer); overload; override;
+    {** Calls `ADrawProc` for each sub-path transformed by `AMatrix`. `AAcceptedDeviation` is the maximum distance between curves and the lines approximating them }
     procedure stroke(ADrawProc: TBGRAPathDrawProc; const AMatrix: TAffineMatrix; AAcceptedDeviation: single; AData: pointer = nil); overload;
+    {** Fills the path with antialiasing. Open sub-paths are closed, and overlapping parts follow the `FillMode` of `ABitmap` }
     procedure fill(ABitmap: TBGRACustomBitmap; AColor: TBGRAPixel; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Fills the path with a texture }
     procedure fill(ABitmap: TBGRACustomBitmap; ATexture: IBGRAScanner; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Fills the path translated by (`x`, `y`) }
     procedure fill(ABitmap: TBGRACustomBitmap; x,y: single; AColor: TBGRAPixel; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Fills the path translated by (`x`, `y`) with a texture }
     procedure fill(ABitmap: TBGRACustomBitmap; x,y: single; ATexture: IBGRAScanner; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Fills the path transformed by `AMatrix` }
     procedure fill(ABitmap: TBGRACustomBitmap; const AMatrix: TAffineMatrix; AColor: TBGRAPixel; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Fills the path transformed by `AMatrix` with a texture }
     procedure fill(ABitmap: TBGRACustomBitmap; const AMatrix: TAffineMatrix; ATexture: IBGRAScanner; AAcceptedDeviation: single = DefaultDeviation); overload;
+    {** Calls `AFillProc` with the path as a polygon (see `ToPoints`) }
     procedure fill(AFillProc: TBGRAPathFillProc; AData: pointer); overload; override;
+    {** Calls `AFillProc` with the path transformed by `AMatrix` as a polygon }
     procedure fill(AFillProc: TBGRAPathFillProc; const AMatrix: TAffineMatrix; AData: pointer); overload; override;
+    {** Calls `AFillProc` with the path transformed by `AMatrix` as a polygon. `AAcceptedDeviation` is the maximum distance between curves and the lines approximating them }
     procedure fill(AFillProc: TBGRAPathFillProc; const AMatrix: TAffineMatrix; AAcceptedDeviation: single; AData: pointer = nil); overload;
+    {** Creates a cursor to move along the path, to be freed by the caller }
     function CreateCursor(AAcceptedDeviation: single = DefaultDeviation): TBGRAPathCursor;
+    {** Scales and moves the path so that it fits in `ARect`, keeping its proportions, and centered }
     procedure Fit(ARect: TRectF; AAcceptedDeviation: single = DefaultDeviation);
+    {** Replaces the content of `ADest` with this path, scaled and moved to fit in `ARect`, keeping its proportions }
     procedure FitInto(ADest: TBGRAPath; ARect: TRectF; AAcceptedDeviation: single = DefaultDeviation);
   end;
 
