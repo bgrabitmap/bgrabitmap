@@ -414,7 +414,9 @@ type
     function RemoveOriginal(AOriginal: TBGRALayerCustomOriginal): boolean;
     {** Removes and frees the original at `AIndex`. The layers using it become plain bitmap layers }
     procedure DeleteOriginal(AIndex: integer);
+    {** Called after loading: updates the list of originals from the stored files }
     procedure NotifyLoaded; override;
+    {** Called before saving: renders and stores the originals, and removes temporary and unused files }
     procedure NotifySaving; override;
     {** Renders the bitmap of a layer from its original. If `ADraft` is True, the rendering is faster but of lower quality. If `AFullSizeLayer` is True, the bitmap has the size of the image }
     procedure RenderLayerFromOriginal(layer: integer; ADraft: boolean = false; AFullSizeLayer: boolean = false); overload;
@@ -438,10 +440,13 @@ type
     procedure UnloadOriginal(const AGuid: TGuid); overload;
 
     destructor Destroy; override;
+    {** Creates an empty layered bitmap, of size zero }
     constructor Create; overload; override;
     {** Creates an empty layered bitmap of the given size }
     constructor Create(AWidth, AHeight: integer); overload; virtual;
+    {** Returns the bitmap of a layer without copying it, rendering its original first if needed. Returns nil if the index is out of bounds. It must not be freed }
     function GetLayerBitmapDirectly(layer: integer): TBGRABitmap; override;
+    {** Returns a copy of the bitmap of a layer, to be freed by the caller }
     function GetLayerBitmapCopy(layer: integer): TBGRABitmap; override;
     {** Returns the index of the layer with the given unique identifier, or -1 }
     function GetLayerIndexFromId(AIdentifier: integer): integer;

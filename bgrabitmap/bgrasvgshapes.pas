@@ -884,59 +884,110 @@ end.
       function GetUnits: TCSSUnitConverter;
       function TryCreateElementFromNode(ANode: TDOMNode): TObject; virtual;
     public
+      {** Creates the content of the DOM element `AElement`, which belongs to `AContainer` }
       constructor Create(AContainer: TSVGElement; AElement: TDOMElement; AUnits: TCSSUnitConverter;
         ADataLink: TSVGDataLink); overload;
+      {** Creates the content of the DOM element `AElement` }
       constructor Create(AElement: TDOMElement; AUnits: TCSSUnitConverter;
         ADataLink: TSVGDataLink); overload;
       destructor Destroy; override;
+      {** Removes and frees all elements }
       procedure Clear;
+      {** Converts the coordinates and sizes of the elements to `AUnit` }
       procedure ConvertToUnit(AUnit: TCSSUnit);
+      {** Calls `ACallback` for each element, and for the elements they contain if `ARecursive` is True }
       procedure IterateElements(ACallback: TIterateElementCallback; AData: pointer; ARecursive: boolean);
+      {** Updates the elements after a change of units }
       procedure Recompute;
+      {** Draws the elements at (`x`, `y`). `AUnit` is the unit of the canvas coordinates }
       procedure Draw(ACanvas2d: TBGRACanvas2D; x,y: single; AUnit: TCSSUnit); overload;
+      {** Draws the elements. `AUnit` is the unit of the canvas coordinates }
       procedure Draw(ACanvas2d: TBGRACanvas2D; AUnit: TCSSUnit); overload;
+      {** Adds the shapes of the elements, translated by (`x`, `y`), to the current path of the canvas, without drawing }
       procedure CopyPathTo(ACanvas2d: TBGRACanvas2D; x,y: single; AUnit: TCSSUnit); overload;
+      {** Adds the shapes of the elements to the current path of the canvas, without drawing }
       procedure CopyPathTo(ACanvas2d: TBGRACanvas2D; AUnit: TCSSUnit); overload;
+      {** Adds an empty element of the given class at the end and returns it }
       function AppendElement(ASVGType: TSVGFactory): TSVGElement; overload;
+      {** Moves an element from `AFromContent` to the end of this content }
       procedure BringElement(AElement: TObject; AFromContent: TSVGContent); overload;
+      {** Adds a copy of an element, which can come from another document }
       procedure CopyElement(AElement: TObject);
+      {** Removes an element and frees it }
       procedure RemoveElement(AElement: TObject);
+      {** Adds a raw text node, for example inside a text element }
       function AppendDOMText(AText: string): TDOMText;
+      {** Adds a `defs` element, which contains elements that are not drawn directly, such as gradients }
       function AppendDefine: TSVGDefine;
+      {** Adds a linear gradient going from (`x1`, `y1`) to (`x2`, `y2`), relative to the bounding box of the filled shape: from 0 to 1, or from 0 to 100 if `AIsPercent` is True. Add stops with `AppendStop` on its content }
       function AppendLinearGradient(x1,y1,x2,y2: single; AIsPercent: boolean): TSVGLinearGradient; overload;
+      {** Adds a linear gradient going from (`x1`, `y1`) to (`x2`, `y2`) in user coordinates }
       function AppendLinearGradient(x1,y1,x2,y2: single; AUnit: TCSSUnit): TSVGLinearGradient; overload;
+      {** Adds a radial gradient with the center (`cx`, `cy`), the radius `r` and the focal circle (`fx`, `fy`, `fr`), relative to the bounding box of the filled shape }
       function AppendRadialGradient(cx,cy,r,fx,fy,fr: single; AIsPercent: boolean): TSVGRadialGradient; overload;
+      {** Adds a radial gradient with the center (`cx`, `cy`), the radius `r` and the focal circle (`fx`, `fy`, `fr`), in user coordinates }
       function AppendRadialGradient(cx,cy,r,fx,fy,fr: single; AUnit: TCSSUnit): TSVGRadialGradient; overload;
+      {** Adds a color stop to a gradient, at `AOffset` from 0 to 1, or from 0 to 100 if `AIsPercent` is True }
       function AppendStop(AColor: TBGRAPixel; AOffset: single; AIsPercent: boolean): TSVGStopGradient;
+      {** Adds a line. With `cuCustom`, the coordinates are user coordinates }
       function AppendLine(x1,y1,x2,y2: single; AUnit: TCSSUnit = cuCustom): TSVGLine; overload;
+      {** Adds a line from `p1` to `p2` }
       function AppendLine(p1,p2: TPointF; AUnit: TCSSUnit = cuCustom): TSVGLine; overload;
+      {** Adds a circle with the center (`cx`, `cy`) and the radius `r` }
       function AppendCircle(cx,cy,r: single; AUnit: TCSSUnit = cuCustom): TSVGCircle; overload;
+      {** Adds a circle with the center `c` and the radius `r` }
       function AppendCircle(c: TPointF; r: single; AUnit: TCSSUnit = cuCustom): TSVGCircle; overload;
+      {** Adds an ellipse with the center (`cx`, `cy`) and the radii `rx` and `ry` }
       function AppendEllipse(cx,cy,rx,ry: single; AUnit: TCSSUnit = cuCustom): TSVGEllipse; overload;
+      {** Adds an ellipse with the center `c` and the radii `r` }
       function AppendEllipse(c,r: TPointF; AUnit: TCSSUnit = cuCustom): TSVGEllipse; overload;
+      {** Adds a path given as SVG path data, for example `'M 10 10 L 50 10 Z'` }
       function AppendPath(data: string; AUnit: TCSSUnit = cuCustom): TSVGPath; overload;
+      {** Adds a copy of `path` }
       function AppendPath(path: TBGRAPath; AUnit: TCSSUnit = cuCustom): TSVGPath; overload;
+      {** Adds a polygon, the coordinates being given as x1, y1, x2, y2... }
       function AppendPolygon(const points: array of single; AUnit: TCSSUnit = cuCustom): TSVGPolypoints; overload;
+      {** Adds a polygon going through `points` }
       function AppendPolygon(const points: array of TPointF; AUnit: TCSSUnit = cuCustom): TSVGPolypoints; overload;
+      {** Adds a rectangle }
       function AppendRect(x,y,width,height: single; AUnit: TCSSUnit = cuCustom): TSVGRectangle; overload;
+      {** Adds a rectangle with its top-left corner at `origin` }
       function AppendRect(origin,size: TPointF; AUnit: TCSSUnit = cuCustom): TSVGRectangle; overload;
+      {** Adds an image, embedded in the document as PNG. If `ABitmapOwned` is True, the element frees the bitmap, otherwise it keeps a copy }
       function AppendImage(x,y,width,height: single; ABitmap: TBGRACustomBitmap; ABitmapOwned: boolean; AUnit: TCSSUnit = cuCustom): TSVGImage; overload;
+      {** Adds an image with its top-left corner at `origin`, embedded in the document as PNG }
       function AppendImage(origin,size: TPointF; ABitmap: TBGRACustomBitmap; ABitmapOwned: boolean; AUnit: TCSSUnit = cuCustom): TSVGImage; overload;
+      {** Adds an image embedded with the data of `ABitmapStream`, whose format is given by `AMimeType`, for example `'image/jpeg'` }
       function AppendImage(x,y,width,height: single; ABitmapStream: TStream; AMimeType: string; AUnit: TCSSUnit = cuCustom): TSVGImage; overload;
+      {** Adds an image with its top-left corner at `origin`, embedded with the data of `ABitmapStream` }
       function AppendImage(origin,size: TPointF; ABitmapStream: TStream; AMimeType: string; AUnit: TCSSUnit = cuCustom): TSVGImage; overload;
+      {** Adds a text, (`x`, `y`) being the start of its baseline }
       function AppendText(x,y: single; AText: string; AUnit: TCSSUnit = cuCustom): TSVGText; overload;
+      {** Adds a text, `origin` being the start of its baseline }
       function AppendText(origin: TPointF; AText: string; AUnit: TCSSUnit = cuCustom): TSVGText; overload;
+      {** Adds a text span, used in the content of a text element to change the style of a part of it }
       function AppendTextSpan(AText: string): TSVGTSpan;
+      {** Adds a rectangle with rounded corners of radii `rx` and `ry` }
       function AppendRoundRect(x,y,width,height,rx,ry: single; AUnit: TCSSUnit = cuCustom): TSVGRectangle; overload;
+      {** Adds a rectangle with rounded corners }
       function AppendRoundRect(origin,size,radius: TPointF; AUnit: TCSSUnit = cuCustom): TSVGRectangle; overload;
+      {** Adds a group, whose content can be filled and which can be transformed as a whole }
       function AppendGroup: TSVGGroup;
+      {** Returns the index of an element, or -1 }
       function IndexOfElement(AElement: TObject): integer;
+      {** Number of elements, including DOM nodes that are not SVG elements, such as texts }
       property ElementCount: integer read GetElementCount;
+      {** SVG element at `AIndex`. Raises an exception if it is not an SVG element (see `IsSVGElement`) }
       property Element[AIndex: integer]: TSVGElement read GetElement;
+      {** Element at `AIndex`: either a `TSVGElement` or a DOM node }
       property ElementObject[AIndex: integer]: TObject read GetElementObject;
+      {** DOM node of the element at `AIndex` }
       property ElementDOMNode[AIndex: integer]: TDOMNode read GetElementDOMNode;
+      {** Whether the element at `AIndex` is an SVG element rather than a DOM node }
       property IsSVGElement[AIndex: integer]: boolean read GetIsSVGElement;
+      {** Converter between units }
       property Units: TCSSUnitConverter read GetUnits;
+      {** Element containing this content, or nil at the root of the document }
       property Container: TSVGElement read FContainer;
   end;
 

@@ -282,37 +282,60 @@ type
     function GetGradientExpandedColorSinus(a: single): TExpandedPixel;
     procedure UpdateGetGradientColorFunctions;
   public
+    {** Creates a gradient from black to white, without gamma correction, which can be used as a mask. For a linear or reflected gradient, the color changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient, the shape being a circle or a square }
     constructor Create(AGradientType: TGradientType; AOrigin, d1: TPointF); overload;
+    {** Creates a gradient from black to white, without gamma correction. `AOrigin` is the center, `d1` and `d2` the ends of the two axes }
     constructor Create(AGradientType: TGradientType; AOrigin, d1, d2: TPointF); overload;
+    {** Creates a radial gradient from black to white, on an ellipse defined by `AOrigin`, `d1` and `d2`, with the focal point `AFocal`. The radii of the outer and focal circles are given relatively to the ellipse }
     constructor Create(AOrigin, d1, d2, AFocal: TPointF; ARadiusRatio: single = 1; AFocalRadiusRatio: single = 0); overload;
+    {** Creates a radial gradient from black to white, between a focal circle (`AFocal`, `AFocalRadius`), where the gradient starts, and an outer circle (`AOrigin`, `ARadius`), as in an SVG or HTML canvas }
     constructor Create(AOrigin: TPointF; ARadius: single; AFocal: TPointF; AFocalRadius: single); overload;
 
+    {** Creates a gradient from `c1` to `c2`. For a linear or reflected gradient, the color changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient, the shape being a circle or a square. If `gammaColorCorrection` is True, colors are interpolated in linear RGB, which looks more natural. If `Sinus` is True, the colors go back and forth smoothly, following a sine wave }
     constructor Create(c1, c2: TBGRAPixel; AGradientType: TGradientType; AOrigin, d1: TPointF;
                        gammaColorCorrection: boolean = True; Sinus: Boolean=False); overload;
+    {** Creates a gradient from `c1` to `c2`. `AOrigin` is the center, `d1` and `d2` the ends of the two axes, which makes an ellipse or a parallelogram. Linear and reflected gradients raise an exception, as they use only `d1` }
     constructor Create(c1, c2: TBGRAPixel; AGradientType: TGradientType; AOrigin, d1, d2: TPointF;
                        gammaColorCorrection: boolean = True; Sinus: Boolean=False); overload;
 
+    {** Creates a gradient with the colors of `gradient`, for example a TBGRAMultiGradient. For a linear or reflected gradient, the color changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient, the shape being a circle or a square. If `AGradientOwner` is True, `gradient` is freed with the scanner }
     constructor Create(gradient: TBGRACustomGradient; AGradientType: TGradientType; AOrigin, d1: TPointF;
                        Sinus: Boolean=False; AGradientOwner: Boolean=False); overload;
+    {** Creates a gradient with the colors of `gradient`. `AOrigin` is the center, `d1` and `d2` the ends of the two axes, which makes an ellipse or a parallelogram. Linear and reflected gradients raise an exception, as they use only `d1` }
     constructor Create(gradient: TBGRACustomGradient; AGradientType: TGradientType; AOrigin, d1, d2: TPointF;
                        Sinus: Boolean=False; AGradientOwner: Boolean=False); overload;
+    {** Creates a radial gradient with the colors of `gradient`, between a focal circle (`AFocal`, `AFocalRadius`) and an outer circle (`AOrigin`, `ARadius`) }
     constructor Create(gradient: TBGRACustomGradient; AOrigin: TPointF; ARadius: single; AFocal: TPointF;
                        AFocalRadius: single; AGradientOwner: Boolean=False); overload;
 
+    {** Changes the colors to a gradient from `c1` to `c2` }
     procedure SetGradient(c1,c2: TBGRAPixel; AGammaCorrection: boolean = true); overload;
+    {** Changes the colors to those of `AGradient`, which is freed with the scanner if `AOwner` is True }
     procedure SetGradient(AGradient: TBGRACustomGradient; AOwner: boolean); overload;
     destructor Destroy; override;
+    {** Moves to the pixel (`X`, `Y`), before reading pixels with `ScanNextPixel` }
     procedure ScanMoveTo(X, Y: Integer); override;
+    {** Returns the color of the current pixel and moves to the next one on the right }
     function ScanNextPixel: TBGRAPixel; override;
+    {** Returns the color of the current pixel with 16 bits per channel, and moves to the next one }
     function ScanNextExpandedPixel: TExpandedPixel; override;
+    {** Returns the color at (`X`, `Y`) }
     function ScanAt(X, Y: Single): TBGRAPixel; override;
+    {** Returns the color at (`X`, `Y`) with 16 bits per channel }
     function ScanAtExpanded(X, Y: Single): TExpandedPixel; override;
+    {** Draws `count` pixels from the current position to `pdest`, with the draw mode `mode`, and moves forward }
     procedure ScanPutPixels(pdest: PBGRAPixel; count: integer; mode: TDrawMode); override;
+    {** Moves forward by `ACount` pixels }
     procedure ScanSkipPixels(ACount: integer); override;
+    {** Returns True, as `ScanPutPixels` is optimized }
     function IsScanPutPixelsDefined: boolean; override;
+    {** Transformation applied to the gradient, for example to rotate or skew it }
     property Transform: TAffineMatrix read FTransform write SetTransform;
+    {** Colors of the gradient }
     property Gradient: TBGRACustomGradient read FGradient;
+    {** Whether the colors are reversed, from the end to the start }
     property FlipGradient: boolean read FFlipGradient write SetFlipGradient;
+    {** Whether the colors go back and forth smoothly, following a sine wave, instead of following the repetition mode of the gradient }
     property Sinus: boolean Read FSinus write SetSinus;
   end;
 
