@@ -1581,7 +1581,7 @@ begin
     p := FBuffer;
   end;
 
-  if FResampleFilter = rfBox then
+  if FResampleFilter in [rfBox, rfNearest] then
   begin
     inc(posXPrecision, Precision shr 1);
     inc(posYPrecision, Precision shr 1);
