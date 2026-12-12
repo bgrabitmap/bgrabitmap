@@ -290,18 +290,13 @@ begin
   if AAlpha=0 then exit;
   if AAlpha=65535 then
   begin
-    if ASourceStride = 1 then
+    while ACount > 0 do
     begin
-      move(ASource^, ADest^, ACount);
-      inc(ASource, ACount);
-    end else
-      while ACount > 0 do
-      begin
-        ADest^.gray := ADest^.gray xor ASource^.gray;
-        inc(ADest);
-        dec(ACount);
-        inc(PByte(ASource), ASourceStride);
-      end;
+      ADest^.gray := ADest^.gray xor ASource^.gray;
+      inc(ADest);
+      dec(ACount);
+      inc(PByte(ASource), ASourceStride);
+    end;
   end else
   begin
     if AAlpha > 32768 then alphaOver := AAlpha+1 else alphaOver := AAlpha;
