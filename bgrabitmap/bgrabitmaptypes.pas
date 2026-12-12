@@ -651,13 +651,16 @@ type
     {** Lanczos with radius 4, high contrast }
     rfLanczos4,
     {** Best quality using rfMitchell or rfSpline }
-    rfBestQuality);
+    rfBestQuality,
+    {** Nearest neighbor: each pixel is copied from the source pixel under its center,
+        without any blending. When getting a pixel, same as _rfBox_ }
+    rfNearest);
 
 const
   {** List of strings to represent resample filters }
   ResampleFilterStr : array[TResampleFilter] of string =
    ('Box','Linear','HalfCosine','Cosine','Bicubic','Mitchell','Spline',
-    'Lanczos2','Lanczos3','Lanczos4','BestQuality');
+    'Lanczos2','Lanczos3','Lanczos4','BestQuality','Nearest');
 
   {** Gives the sample filter represented by a string }
   function StrToResampleFilter(str: string): TResampleFilter;

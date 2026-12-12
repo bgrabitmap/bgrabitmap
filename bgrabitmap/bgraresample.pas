@@ -24,7 +24,9 @@ function SimpleStretch(bmp: TBGRACustomBitmap; NewWidth, NewHeight: integer;
 function SimpleStretch(bmp: TBGRACustomBitmap; NewWidth, NewHeight: Single; ASizeUnit: TCSSUnit;
   ACopyProperties: boolean = false): TBGRACustomBitmap; overload;
 
-{ Puts a resampled image on the destination. Pixels are boxes, with antialising between boxes. }
+{ Puts a resampled image on the destination. Pixels are boxes, with antialising between boxes.
+  With _ANoTransition_, each destination pixel takes the source pixel under its center
+  (nearest neighbor), without antialiasing. }
 procedure StretchPutImage(bmp: TBGRACustomBitmap; NewWidth, NewHeight: integer;
   dest: TBGRACustomBitmap; OffsetX,OffsetY: Integer; ADrawMode: TDrawMode;
   AOpacity: byte; ANoTransition: boolean = false);
@@ -172,6 +174,7 @@ var
   tempData: PBGRAPixel;
   prevHorizTransition,horizTransition,prevVertTransition,vertTransition: TTransitionState;
   horizSlightlyDifferent,vertSlightlyDifferent: boolean;
+  nearestX: array of Int32or64;
 
   procedure LinearMix(PSrc: PBGRAPixel; DeltaSrc: integer; AccSrcQuarter: boolean;
         PDest: PBGRAPixel; slightlyDifferent: boolean; var transition: TTransitionState);
@@ -308,6 +311,31 @@ begin
      getmem(tempData, (targetRect.Right-targetRect.Left)*sizeof(TBGRAPixel) )
   else
       tempData := nil;
+
+  if ANoTransition then
+  begin
+    // nearest neighbor: source pixel under the center of the destination pixel
+    nearestX := nil;
+    setlength(nearestX, targetRect.Right-targetRect.Left);
+    for x_dest := targetRect.Left to targetRect.Right-1 do
+      nearestX[x_dest-targetRect.Left] := (int64(2*x_dest+1)*bmp.Width) div (2*int64(NewWidth));
+    for y_dest := targetRect.Top to targetRect.Bottom-1 do
+    begin
+      y_src := (int64(2*y_dest+1)*bmp.Height) div (2*int64(NewHeight));
+      PSrc1 := bmp.ScanLine[y_src];
+      if tempData = nil then
+        PDest := dest.ScanLine[y_dest+OffsetY]+OffsetX+targetRect.Left
+      else
+        PDest := tempData;
+      for x_dest := 0 to high(nearestX) do
+        (PDest+x_dest)^ := (PSrc1+nearestX[x_dest])^;
+      if tempData <> nil then
+        PutPixels(dest.ScanLine[y_dest+OffsetY]+OffsetX+targetRect.Left,tempData,targetRect.right-targetRect.left,ADrawMode,AOpacity);
+    end;
+    dest.InvalidateBitmap;
+    if Assigned(tempData) then FreeMem(tempData);
+    exit;
+  end;
 
   inc_x_src := bmp.Width div newwidth;
   mod_x_src := bmp.Width mod newwidth;
@@ -751,9 +779,9 @@ end;
 
 function FineInterpolation(t: single; ResampleFilter: TResampleFilter): single;
 begin
-  if ResampleFilter <= rfLinear then
+  if (ResampleFilter <= rfLinear) or (ResampleFilter = rfNearest) then
   begin
-    if ResampleFilter = rfBox then
+    if ResampleFilter in [rfBox, rfNearest] then
     begin
        result := round(t);
     end else
@@ -769,9 +797,9 @@ end;
 
 function FineInterpolation256(t256: integer; ResampleFilter: TResampleFilter): integer;
 begin
-  if ResampleFilter <= rfLinear then
+  if (ResampleFilter <= rfLinear) or (ResampleFilter = rfNearest) then
   begin
-    if ResampleFilter = rfBox then
+    if ResampleFilter in [rfBox, rfNearest] then
     begin
       if t256 < 128 then
         result := 0
@@ -1266,6 +1294,14 @@ begin
     exit;
   end;
   case ResampleFilter of
+    rfNearest:
+    begin
+      result := bmp.NewBitmap(NewWidth, NewHeight);
+      StretchPutImage(bmp, NewWidth, NewHeight, result, 0, 0, dmSet, 255, true);
+      AdaptResolution(bmp, result);
+      if ACopyProperties then bmp.CopyPropertiesTo(result);
+      exit;
+    end;
     rfBicubic: //blur
     begin
       tempFilter1 := TCubicKernel.Create;
