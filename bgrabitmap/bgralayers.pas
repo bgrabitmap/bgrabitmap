@@ -38,7 +38,8 @@ type
   TBGRALayeredBitmapCheckStreamProc = function(AStream: TStream): boolean;
   TOriginalRenderStatus = (orsNone, orsDraft, orsPartialDraft, orsProof, orsPartialProof);
 
-  { Abstract class for storing a layered bitmap }
+  { Abstract class for storing a layered bitmap. Each layer has a blend operation, an opacity, a visibility and an offset, and the layers can be merged into a single image.
+    Layered file formats must be registered before use, for example with BGRAOpenRaster.RegisterOpenRasterFormat or BGRALazPaint.RegisterLazPaintFormat }
   TBGRACustomLayeredBitmap = class(TGraphic)
   private
     FFrozenRange: array of record
@@ -99,60 +100,111 @@ type
     function GetLayerDrawMode(AIndex: integer): TDrawMode;
 
   public
+    {** Saves to a file. The format is chosen from the extension: a registered layered format (for example .ora after calling BGRAOpenRaster.RegisterOpenRasterFormat), .dat or .data to serialize the layers (after calling BGRAStreamLayers.RegisterStreamLayers), otherwise the flattened image is saved in a regular image format }
     procedure SaveToFile(const filenameUTF8: string); override;
+    {** Serializes the layers to a stream. BGRAStreamLayers.RegisterStreamLayers must be called first }
     procedure SaveToStream(Stream: TStream); override;
+    {** Saves to a stream in the format given by `AExtension`. If no layered format is registered for this extension, the flattened image is saved }
     procedure SaveToStreamAs(Stream: TStream; AExtension: string);
+    {** Creates an empty layered bitmap }
     constructor Create; override;
     destructor Destroy; override;
+    {** Returns a text listing the names of the layers }
     function ToString: ansistring; override;
+    {** Removes the floating selection (see `SelectionScanner`) }
     procedure DiscardSelection;
+    {** Returns the bitmap of a layer without copying it, or nil if the index is out of bounds. It must not be freed }
     function GetLayerBitmapDirectly(layer: integer): TBGRABitmap; virtual;
+    {** Returns a copy of the bitmap of a layer, to be freed by the caller }
     function GetLayerBitmapCopy(layer: integer): TBGRABitmap; virtual; abstract;
+    {** Merges all visible layers into a new bitmap, to be freed by the caller. If `ASeparateXorMask` is True, layers with the boXor blend operation are put in the `XorMask` of the result instead of being blended }
     function ComputeFlatImage(ASeparateXorMask: boolean = false): TBGRABitmap; overload;
+    {** Merges the visible layers from `firstLayer` to `lastLayer` into a new bitmap, to be freed by the caller }
     function ComputeFlatImage(firstLayer, lastLayer: integer; ASeparateXorMask: boolean = false): TBGRABitmap; overload;
+    {** Merges the visible layers in the rectangle `ARect` into a new bitmap of the size of the rectangle, to be freed by the caller }
     function ComputeFlatImage(ARect: TRect; ASeparateXorMask: boolean = false): TBGRABitmap; overload;
+    {** Merges the visible layers from `firstLayer` to `lastLayer` in the rectangle `ARect` into a new bitmap, to be freed by the caller }
     function ComputeFlatImage(ARect: TRect; firstLayer, lastLayer: integer; ASeparateXorMask: boolean = false): TBGRABitmap; overload;
+    {** Draws the flattened image on a canvas, stretched to fit `Rect` }
     procedure Draw(ACanvas: TCanvas; const Rect: TRect); override; overload;
+    {** Draws the flattened image on a canvas at (`x`, `y`) }
     procedure Draw(Canvas: TCanvas; x,y: integer); overload;
+    {** Draws the layers from `firstLayer` to `lastLayer`, flattened, on a canvas at (`x`, `y`) }
     procedure Draw(Canvas: TCanvas; x,y: integer; firstLayer, lastLayer: integer); overload;
+    {** Draws the layers on a bitmap at (`x`, `y`), blending them with its content }
     procedure Draw(Dest: TBGRABitmap; x,y: integer); overload;
+    {** Draws the layers on a bitmap at (`x`, `y`). Set `ADestinationEmpty` to True if the destination is known to be transparent, which is faster. See `ComputeFlatImage` about `ASeparateXorMask` }
     procedure Draw(Dest: TBGRABitmap; x,y: integer; ASeparateXorMask: boolean; ADestinationEmpty: boolean = false); overload;
+    {** Draws the layers from `firstLayer` to `lastLayer` on a bitmap at (`AX`, `AY`) }
     procedure Draw(Dest: TBGRABitmap; AX,AY: integer; firstLayer, lastLayer: integer; ASeparateXorMask: boolean = false; ADestinationEmpty: boolean = false); overload;
+    {** Draws one layer on a bitmap at (`X`, `Y`), with its blend operation, opacity and offset. Returns False if nothing was drawn, for example if the layer is hidden }
     function DrawLayer(Dest: TBGRABitmap; X,Y: Integer; AIndex: integer; ASeparateXorMask: boolean = false; ADestinationEmpty: boolean = false): boolean;
 
+    {** Freezes the layers below and above `layer`, so that changing this layer and drawing the image is fast }
     procedure FreezeExceptOneLayer(layer: integer); overload;
+    {** Freezes a range of layers: consecutive layers are merged once into a cached image, used by the drawing functions until a layer of the range changes }
     procedure Freeze(firstLayer, lastLayer: integer); overload;
+    {** Freezes all layers (see `Freeze(firstLayer, lastLayer)`) }
     procedure Freeze; overload;
+    {** Discards all cached images of frozen layers }
     procedure Unfreeze; overload;
+    {** Discards the cached image that contains `layer` }
     procedure Unfreeze(layer: integer); overload;
+    {** Discards the cached images that intersect the range of layers }
     procedure Unfreeze(firstLayer, lastLayer: integer); overload;
 
+    {** Called after loading, to update the internal state }
     procedure NotifyLoaded; virtual;
+    {** Called before saving, to store pending data }
     procedure NotifySaving; virtual;
 
+    {** Number of layers }
     property NbLayers: integer read GetNbLayers;
+    {** How a layer is blended with the layers below }
     property BlendOperation[layer: integer]: TBlendOperation read GetBlendOperation;
+    {** Whether a layer is visible }
     property LayerVisible[layer: integer]: boolean read GetLayerVisible;
+    {** Opacity of a layer, from 0 (transparent) to 255 (opaque) }
     property LayerOpacity[layer: integer]: byte read GetLayerOpacity;
+    {** Name of a layer }
     property LayerName[layer: integer]: string read GetLayerName;
+    {** Position of the top-left corner of the bitmap of a layer in the image }
     property LayerOffset[layer: integer]: TPoint read GetLayerOffset;
+    {** Whether a layer is part of a frozen range (see `Freeze`) }
     property LayerFrozen[layer: integer]: boolean read GetLayerFrozen;
+    {** Identifier of a layer, that does not change when layers are moved }
     property LayerUniqueId[layer: integer]: integer read GetLayerUniqueId;
+    {** Original from which a layer is rendered, or nil for a plain bitmap layer }
     property LayerOriginal[layer: integer]: TBGRALayerCustomOriginal read GetLayerOriginal;
+    {** Whether the class of the original of a layer is known, so that it can be rendered }
     property LayerOriginalKnown[layer: integer]: boolean read GetLayerOriginalKnown;
+    {** Identifier of the original of a layer, or GUID_NULL }
     property LayerOriginalGuid[layer: integer]: TGuid read GetLayerOriginalGuid;
+    {** Transformation applied to the original when rendering a layer }
     property LayerOriginalMatrix[layer: integer]: TAffineMatrix read GetLayerOriginalMatrix;
+    {** Whether the bitmap of a layer is up to date with its original, as a draft or in final quality }
     property LayerOriginalRenderStatus[layer: integer]: TOriginalRenderStatus read GetLayerOriginalRenderStatus;
+    {** Floating selection drawn over a layer without modifying it (as in an image editor while moving a selection) }
     property SelectionScanner: IBGRAScanner read FSelectionScanner write FSelectionScanner;
+    {** Offset of the floating selection }
     property SelectionScannerOffset: TPoint read FSelectionScannerOffset write FSelectionScannerOffset;
+    {** Bounds of the floating selection in the image }
     property SelectionRect: TRect read FSelectionRect write FSelectionRect;
+    {** Index of the layer on which the floating selection is drawn, or -1 }
     property SelectionLayerIndex: integer read FSelectionLayerIndex write FSelectionLayerIndex;
+    {** Draw mode of the floating selection }
     property SelectionDrawMode: TDrawMode read FSelectionDrawMode write FSelectionDrawMode;
+    {** Whether a floating selection is defined and visible }
     property SelectionVisible: boolean read GetSelectionVisible;
-    property LinearBlend: boolean read GetLinearBlend write SetLinearBlend; //use linear blending unless specified
+    {** Whether layers with the boTransparent blend operation are blended in linear RGB, which gives more natural results. True by default }
+    property LinearBlend: boolean read GetLinearBlend write SetLinearBlend;
+    {** Blend operation of new layers when none is specified (boTransparent) }
     property DefaultBlendingOperation: TBlendOperation read GetDefaultBlendingOperation;
+    {** Additional files stored with the image: originals, rendering cache and registry }
     property MemDirectory: TMemDirectory read GetMemDirectory write SetMemDirectory;
+    {** Whether `MemDirectory` is freed with the layered bitmap }
     property MemDirectoryOwned: boolean read FMemDirectoryOwned write FMemDirectoryOwned;
+    {** Whether `MemDirectory` contains files }
     property HasMemFiles: boolean read GetHasMemFiles;
   end;
 
@@ -179,7 +231,8 @@ type
     OriginalInvalidatedBounds: TRectF;
   end;
 
-  { Base implementation for a layered bitmap }
+  { Layered bitmap. Layers are bitmaps, or are rendered from originals such as vector shapes and gradients.
+    See the [layers page](https://bgrabitmap.github.io/features/layers.html) for examples }
   TBGRALayeredBitmap = class(TBGRACustomLayeredBitmap)
   private
     FNbLayers: integer;
@@ -247,148 +300,276 @@ type
       APointSize: single);
 
   public
+    {** Loads from a file. Registered layered formats are loaded with their layers, .dat and .data files are deserialized (after calling BGRAStreamLayers.RegisterStreamLayers), and other images are loaded as a single layer }
     procedure LoadFromFile(const filenameUTF8: string); override;
+    {** Loads serialized layers from a stream (after calling BGRAStreamLayers.RegisterStreamLayers), otherwise loads an image as a single layer }
     procedure LoadFromStream(stream: TStream); override;
+    {** Loads from a resource (see `LoadFromStream`) }
     procedure LoadFromResource(AFilename: string);
+    {** Sets the size of the image. The layers are not resized (see `Resample`) }
     procedure SetSize(AWidth, AHeight: integer); virtual;
+    {** Removes all layers and originals }
     procedure Clear; override;
+    {** Frees all originals }
     procedure ClearOriginals;
+    {** Removes a layer, and frees its bitmap if it is owned }
     procedure RemoveLayer(index: integer);
+    {** Moves the layer at `fromIndex` to `index` }
     procedure InsertLayer(index: integer; fromIndex: integer);
+    {** Replaces the content by a copy of `ASource`, including originals. If `ASharedLayerIds` is True, the layers keep the same unique identifiers }
     procedure Assign(ASource: TBGRACustomLayeredBitmap; ASharedLayerIds: boolean = false;
                 ACopyAdditionalMemData: boolean = false); overload;
+    {** Moves a layer one step up (towards the front). Returns its new index, or -1 if it cannot be moved }
     function MoveLayerUp(index: integer): integer;
+    {** Moves a layer one step down (towards the back). Returns its new index, or -1 if it cannot be moved }
     function MoveLayerDown(index: integer): integer;
 
+    {** Adds a layer on top with a copy of `Source`. The name of the layer is the `Caption` of the bitmap. Returns the index of the new layer. If the image has no size yet, it takes the size of the bitmap }
     function AddLayer(Source: TBGRABitmap; Opacity: byte = 255): integer; overload;
+    {** Adds a layer with `Source` at `Position` with a blend operation. If `Shared` is True, the bitmap is referenced instead of copied (see `AddSharedLayer`) }
     function AddLayer(Source: TBGRABitmap; Position: TPoint; BlendOp: TBlendOperation; Opacity: byte = 255; Shared: boolean = false): integer; overload;
+    {** Adds a layer with a copy of `Source` at `Position` }
     function AddLayer(Source: TBGRABitmap; Position: TPoint; Opacity: byte = 255): integer; overload;
+    {** Adds a layer with a copy of `Source` and a blend operation }
     function AddLayer(Source: TBGRABitmap; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a named layer with a copy of `Source` }
     function AddLayer(AName: string; Source: TBGRABitmap; Opacity: byte = 255): integer; overload;
+    {** Adds a named layer with `Source` at `Position` with a blend operation, copied unless `Shared` is True }
     function AddLayer(AName: string; Source: TBGRABitmap; Position: TPoint; BlendOp: TBlendOperation; Opacity: byte = 255; Shared: boolean = false): integer; overload;
+    {** Adds a named layer with a copy of `Source` at `Position` }
     function AddLayer(AName: string; Source: TBGRABitmap; Position: TPoint; Opacity: byte = 255): integer; overload;
+    {** Adds a named layer with a copy of `Source` and a blend operation }
     function AddLayer(AName: string; Source: TBGRABitmap; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that references `Source` without copying it: changes to the bitmap are visible in the layer. The bitmap is not freed with the layer and must stay valid }
     function AddSharedLayer(Source: TBGRABitmap; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that references `Source` at `Position` with a blend operation }
     function AddSharedLayer(Source: TBGRABitmap; Position: TPoint; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that references `Source` at `Position` }
     function AddSharedLayer(Source: TBGRABitmap; Position: TPoint; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that references `Source` with a blend operation }
     function AddSharedLayer(Source: TBGRABitmap; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer with an image loaded from a file. The name of the layer is the file name }
     function AddLayerFromFile(AFileName: string; Opacity: byte = 255): integer; overload;
+    {** Adds a layer with an image loaded from a file, at `Position` with a blend operation }
     function AddLayerFromFile(AFileName: string; Position: TPoint; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer with an image loaded from a file, at `Position` }
     function AddLayerFromFile(AFileName: string; Position: TPoint; Opacity: byte = 255): integer; overload;
+    {** Adds a layer with an image loaded from a file, with a blend operation }
     function AddLayerFromFile(AFileName: string; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that takes ownership of `ABitmap`, without copying it: the bitmap is freed with the layer and must not be freed by the caller }
     function AddOwnedLayer(ABitmap: TBGRABitmap; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that takes ownership of `ABitmap`, at `Position` with a blend operation }
     function AddOwnedLayer(ABitmap: TBGRABitmap; Position: TPoint; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that takes ownership of `ABitmap`, at `Position` }
     function AddOwnedLayer(ABitmap: TBGRABitmap; Position: TPoint; Opacity: byte = 255): integer; overload;
+    {** Adds a layer that takes ownership of `ABitmap`, with a blend operation }
     function AddOwnedLayer(ABitmap: TBGRABitmap; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from the original with the identifier `AGuid`, already added with `AddOriginal` }
     function AddLayerFromOriginal(const AGuid: TGuid; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from an original, with a blend operation }
     function AddLayerFromOriginal(const AGuid: TGuid; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from an original, transformed by `Matrix` }
     function AddLayerFromOriginal(const AGuid: TGuid; Matrix: TAffineMatrix; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from an original, transformed by `Matrix`, with a blend operation }
     function AddLayerFromOriginal(const AGuid: TGuid; Matrix: TAffineMatrix; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from `AOriginal`, which is added to the originals if needed and then owned by the layered bitmap }
     function AddLayerFromOwnedOriginal(AOriginal: TBGRALayerCustomOriginal; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from `AOriginal`, with a blend operation }
     function AddLayerFromOwnedOriginal(AOriginal: TBGRALayerCustomOriginal; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from `AOriginal`, transformed by `Matrix` }
     function AddLayerFromOwnedOriginal(AOriginal: TBGRALayerCustomOriginal; Matrix: TAffineMatrix; Opacity: byte = 255): integer; overload;
+    {** Adds a layer rendered from `AOriginal`, transformed by `Matrix`, with a blend operation }
     function AddLayerFromOwnedOriginal(AOriginal: TBGRALayerCustomOriginal; Matrix: TAffineMatrix; BlendOp: TBlendOperation; Opacity: byte = 255): integer; overload;
 
+    {** Whether an identifier can be used in the registry: letters, digits, underscores and hyphens }
     class function IsValidRegistryIndentifier(AIdentifier: string): boolean;
+    {** Reads a value stored with a layer, or an empty string. The registry keeps custom data saved with the image }
     function GetLayerRegistry(ALayerIndex: integer; ARegistryIdentifier: string): RawByteString;
+    {** Stores a value with a layer }
     procedure SetLayerRegistry(ALayerIndex: integer; ARegistryIdentifier: string; AValue: RawByteString);
+    {** Saves all values stored with a layer to a stream }
     procedure SaveLayerRegistryToStream(ALayerIndex: integer; AStream: TStream);
+    {** Loads the values stored with a layer from a stream }
     procedure LoadLayerRegistryFromStream(ALayerIndex: integer; AStream: TStream);
+    {** Reads a value stored with the image, or an empty string }
     function GetGlobalRegistry(ARegistryIdentifier: string): RawByteString;
+    {** Stores a value with the image }
     procedure SetGlobalRegistry(ARegistryIdentifier: string; AValue: RawByteString);
 
+    {** Adds an original, from which layers can be rendered (for example a vector shape or a gradient). A GUID is assigned to it if it has none. If `AOwned` is False, only its data is stored. Returns the index of the original }
     function AddOriginal(AOriginal: TBGRALayerCustomOriginal; AOwned: boolean = true): integer;
+    {** Adds an original saved in a stream, with a new GUID. If `ALateLoad` is True, it is loaded only when needed }
     function AddOriginalFromStream(AStream: TStream; ALateLoad: boolean = false): integer; overload;
+    {** Adds an original saved in a stream, with the given GUID }
     function AddOriginalFromStream(AStream: TStream; const AGuid: TGuid; ALateLoad: boolean = false): integer; overload;
+    {** Adds an original from its storage, with a new GUID }
     function AddOriginalFromStorage(AStorage: TBGRAMemOriginalStorage; ALateLoad: boolean = false): integer; overload;
+    {** Adds an original from its storage, with the given GUID }
     function AddOriginalFromStorage(AStorage: TBGRAMemOriginalStorage; const AGuid: TGuid; ALateLoad: boolean = false): integer; overload;
+    {** Saves the original at `AIndex` to a stream }
     procedure SaveOriginalToStream(AIndex: integer; AStream: TStream); overload;
+    {** Saves the original with the identifier `AGuid` to a stream }
     procedure SaveOriginalToStream(const AGuid: TGuid; AStream: TStream); overload;
+    {** Removes and frees an original. The layers using it become plain bitmap layers. Returns False if it was not found }
     function RemoveOriginal(AOriginal: TBGRALayerCustomOriginal): boolean;
+    {** Removes and frees the original at `AIndex`. The layers using it become plain bitmap layers }
     procedure DeleteOriginal(AIndex: integer);
     procedure NotifyLoaded; override;
     procedure NotifySaving; override;
+    {** Renders the bitmap of a layer from its original. If `ADraft` is True, the rendering is faster but of lower quality. If `AFullSizeLayer` is True, the bitmap has the size of the image }
     procedure RenderLayerFromOriginal(layer: integer; ADraft: boolean = false; AFullSizeLayer: boolean = false); overload;
+    {** Renders the part of a layer in `ARenderBounds` from its original }
     procedure RenderLayerFromOriginal(layer: integer; ADraft: boolean; ARenderBounds: TRect; AFullSizeLayer: boolean = false); overload;
+    {** Renders the part of a layer in `ARenderBoundsF` from its original }
     procedure RenderLayerFromOriginal(layer: integer; ADraft: boolean; ARenderBoundsF: TRectF; AFullSizeLayer: boolean = false); overload;
+    {** Renders a layer from its original if it is not up to date, and extends `ABounds` with the changed area }
     procedure RenderLayerFromOriginalIfNecessary(layer: integer; ADraft: boolean; var ABounds: TRect);
+    {** Renders all layers that are not up to date with their original. Returns the changed area }
     function RenderOriginalsIfNecessary(ADraft: boolean = false): TRect;
+    {** Renders the layers using the original `AGuid` if they are not up to date. Returns the changed area }
     function RenderOriginalIfNecessary(const AGuid: TGuid; ADraft: boolean = false): TRect;
+    {** Removes the originals that are not used by any layer }
     procedure RemoveUnusedOriginals;
+    {** Frees the instances of the originals to save memory, keeping their data }
     procedure UnloadOriginals;
+    {** Frees the instance of an original to save memory, keeping its data }
     procedure UnloadOriginal(AIndex: integer); overload;
+    {** Frees the instance of the original `AGuid`, keeping its data }
     procedure UnloadOriginal(const AGuid: TGuid); overload;
 
     destructor Destroy; override;
     constructor Create; overload; override;
+    {** Creates an empty layered bitmap of the given size }
     constructor Create(AWidth, AHeight: integer); overload; virtual;
     function GetLayerBitmapDirectly(layer: integer): TBGRABitmap; override;
     function GetLayerBitmapCopy(layer: integer): TBGRABitmap; override;
+    {** Returns the index of the layer with the given unique identifier, or -1 }
     function GetLayerIndexFromId(AIdentifier: integer): integer;
+    {** Returns a copy, to be freed by the caller (see `Assign`) }
     function Duplicate(ASharedLayerIds: boolean = false): TBGRALayeredBitmap;
+    {** Returns a new unique identifier for a layer }
     function ProduceLayerUniqueId: integer;
 
+    {** Rotates the image and all layers clockwise }
     procedure RotateCW;
+    {** Rotates the image and all layers counterclockwise }
     procedure RotateCCW;
+    {** Rotates the image and all layers by 180 degrees }
     procedure RotateUD; overload;
+    {** Rotates one layer by 180 degrees }
     procedure RotateUD(ALayerIndex: integer); overload;
+    {** Flips the image and all layers horizontally }
     procedure HorizontalFlip; overload;
+    {** Flips one layer horizontally }
     procedure HorizontalFlip(ALayerIndex: integer); overload;
+    {** Flips the image and all layers vertically }
     procedure VerticalFlip; overload;
+    {** Flips one layer vertically }
     procedure VerticalFlip(ALayerIndex: integer); overload;
+    {** Resizes the image and all layers. Layers rendered from an original are rendered again at the new size }
     procedure Resample(AWidth, AHeight: integer; AResampleMode: TResampleMode; AFineResampleFilter: TResampleFilter = rfLinear);
+    {** Replaces the bitmap of a layer. If `AOwned` is True, it is freed with the layer. The layer is no longer linked to an original }
     procedure SetLayerBitmap(layer: integer; ABitmap: TBGRABitmap; AOwned: boolean);
+    {** Returns the bitmap of a layer, now to be freed by the caller. If the layer did not own it, a copy is returned }
     function TakeLayerBitmap(layer: integer): TBGRABitmap;
+    {** Makes the offset of a layer part of its bitmap: if `APadWithTranparentPixels` is True, the bitmap gets the size of the image with no offset, otherwise it is cropped to the image }
     procedure ApplyLayerOffset(ALayerIndex: integer; APadWithTranparentPixels: boolean);
 
+    {** Draws the editing handles of the original of a layer, for an image drawn at (`X`, `Y`). Returns the area that was drawn }
     function DrawEditor(ADest: TBGRABitmap; ALayerIndex: integer; X, Y: Integer; APointSize: single): TRect; overload;
+    {** Draws the editing handles of the original of a layer, for an image transformed by `AMatrix` }
     function DrawEditor(ADest: TBGRABitmap; ALayerIndex: integer; AMatrix: TAffineMatrix; APointSize: single): TRect; overload;
+    {** Returns the area of the editing handles, for an image drawn at (`X`, `Y`) }
     function GetEditorBounds(ALayerIndex: integer; X, Y: Integer; APointSize: single): TRect; overload;
+    {** Returns the area of the editing handles within `ADestRect` }
     function GetEditorBounds(ADestRect: TRect; ALayerIndex: integer; X, Y: Integer; APointSize: single): TRect; overload;
+    {** Returns the area of the editing handles, for an image transformed by `AMatrix` }
     function GetEditorBounds(ALayerIndex: integer; AMatrix: TAffineMatrix; APointSize: single): TRect; overload;
+    {** Returns the area of the editing handles within `ADestRect`, for an image transformed by `AMatrix` }
     function GetEditorBounds(ADestRect: TRect; ALayerIndex: integer; AMatrix: TAffineMatrix; APointSize: single): TRect; overload;
+    {** Removes the editing handles }
     procedure ClearEditor;
+    {** Sends a mouse move to the editor of the original, with coordinates in the image. `ACursor` is the cursor to show }
     procedure MouseMove(Shift: TShiftState; ImageX, ImageY: Single; out ACursor: TOriginalEditorCursor);
+    {** Sends a mouse button press to the editor of the original }
     procedure MouseDown(RightButton: boolean; Shift: TShiftState; ImageX, ImageY: Single; out ACursor: TOriginalEditorCursor);
+    {** Sends a mouse button release to the editor of the original }
     procedure MouseUp(RightButton: boolean; Shift: TShiftState; ImageX, ImageY: Single; out ACursor: TOriginalEditorCursor);
+    {** Sends a mouse move to the editor of the original. `AHandled` tells whether the editor used it }
     procedure MouseMove(Shift: TShiftState; ImageX, ImageY: Single; out ACursor: TOriginalEditorCursor; out AHandled: boolean);
+    {** Sends a mouse button press to the editor of the original. `AHandled` tells whether the editor used it }
     procedure MouseDown(RightButton: boolean; Shift: TShiftState; ImageX, ImageY: Single; out ACursor: TOriginalEditorCursor; out AHandled: boolean);
+    {** Sends a mouse button release to the editor of the original. `AHandled` tells whether the editor used it }
     procedure MouseUp(RightButton: boolean; Shift: TShiftState; ImageX, ImageY: Single; out ACursor: TOriginalEditorCursor; out AHandled: boolean);
+    {** Sends a key press to the editor of the original }
     procedure KeyDown(Shift: TShiftState; Key: TSpecialKey; out AHandled: boolean);
+    {** Sends a key release to the editor of the original }
     procedure KeyUp(Shift: TShiftState; Key: TSpecialKey; out AHandled: boolean);
+    {** Sends a typed character to the editor of the original }
     procedure KeyPress(UTF8Key: string; out AHandled: boolean);
 
+    {** Width of the image }
     property Width : integer read GetWidth;
+    {** Height of the image }
     property Height: integer read GetHeight;
+    {** Number of layers }
     property NbLayers: integer read GetNbLayers;
+    {** How a layer is blended with the layers below }
     property BlendOperation[layer: integer]: TBlendOperation read GetBlendOperation write SetBlendOperation;
+    {** Whether a layer is visible }
     property LayerVisible[layer: integer]: boolean read GetLayerVisible write SetLayerVisible;
+    {** Opacity of a layer, from 0 (transparent) to 255 (opaque) }
     property LayerOpacity[layer: integer]: byte read GetLayerOpacity write SetLayerOpacity;
+    {** Name of a layer }
     property LayerName[layer: integer]: string read GetLayerName write SetLayerName;
+    {** Bitmap of a layer, that can be modified directly. It must not be freed }
     property LayerBitmap[layer: integer]: TBGRABitmap read GetLayerBitmapDirectly;
+    {** Position of the top-left corner of the bitmap of a layer in the image }
     property LayerOffset[layer: integer]: TPoint read GetLayerOffset write SetLayerOffset;
+    {** Identifier of a layer, that does not change when layers are moved }
     property LayerUniqueId[layer: integer]: integer read GetLayerUniqueId write SetLayerUniqueId;
+    {** Original from which a layer is rendered, or nil for a plain bitmap layer }
     property LayerOriginal[layer: integer]: TBGRALayerCustomOriginal read GetLayerOriginal;
+    {** Whether the class of the original of a layer is known, so that it can be rendered }
     property LayerOriginalKnown[layer: integer]: boolean read GetLayerOriginalKnown;
+    {** Class of the original of a layer }
     property LayerOriginalClass[layer: integer]: TBGRALayerOriginalAny read GetLayerOriginalClass;
+    {** Identifier of the original of a layer, or GUID_NULL }
     property LayerOriginalGuid[layer: integer]: TGuid read GetLayerOriginalGuid write SetLayerOriginalGuid;
+    {** Transformation applied to the original when rendering a layer }
     property LayerOriginalMatrix[layer: integer]: TAffineMatrix read GetLayerOriginalMatrix write SetLayerOriginalMatrix;
+    {** Whether the bitmap of a layer is up to date with its original, as a draft or in final quality }
     property LayerOriginalRenderStatus[layer: integer]: TOriginalRenderStatus read GetLayerOriginalRenderStatus write SetLayerOriginalRenderStatus;
 
+    {** Returns the index of the original with the identifier `AGuid`, or -1 }
     function IndexOfOriginal(const AGuid: TGuid): integer; overload; override;
+    {** Returns the index of an original, or -1 }
     function IndexOfOriginal(AOriginal: TBGRALayerCustomOriginal): integer; overload; override;
+    {** Number of originals }
     property OriginalCount: integer read GetOriginalCount;
+    {** Original at `AIndex`, loaded if necessary }
     property Original[AIndex: integer]: TBGRALayerCustomOriginal read GetOriginalByIndex;
+    {** Identifier of the original at `AIndex` }
     property OriginalGuid[AIndex: integer]: TGUID read GetOriginalGuid;
+    {** Whether the class of the original at `AIndex` is known }
     property OriginalKnown[AIndex: integer]: boolean read GetOriginalByIndexKnown;
+    {** Class of the original at `AIndex` }
     property OriginalClass[AIndex: integer]: TBGRALayerOriginalAny read GetOriginalByIndexClass;
+    {** Called when an original changes }
     property OnOriginalChange: TEmbeddedOriginalChangeEvent read FOriginalChange write FOriginalChange;
+    {** Called when the editing state of an original changes }
     property OnOriginalEditingChange: TEmbeddedOriginalEditingChangeEvent read FOriginalEditingChange write FOriginalEditingChange;
+    {** Called when an original cannot be loaded. Set `ARaise` to False to ignore the error }
     property OnOriginalLoadError: TEmbeddedOriginalLoadErrorEvent read FOnOriginalLoadError write FOnOriginalLoadError;
+    {** Whether the editor of the original has the keyboard focus }
     property EditorFocused: boolean read FEditorFocused write SetEditorFocused;
+    {** Called when `EditorFocused` changes }
     property OnEditorFocusChanged: TNotifyEvent read FOnEditorFocusChanged write FOnEditorFocusChanged;
+    {** Editor showing the handles of the original of the current layer }
     property OriginalEditor: TBGRAOriginalEditor read GetOriginalEditor;
+    {** Called during long operations on all layers, such as `Resample`, with a percentage }
     property OnActionProgress: TLayeredActionProgressEvent read FOnActionProgress write SetOnActionProgress;
+    {** Called when a long operation on all layers is done }
     property OnActionDone: TNotifyEvent read FOnActionDone write SetOnActionDone;
   end;
 
