@@ -153,8 +153,8 @@ a:visited {color:#7E5C31; text-decoration: none; }
 a:hover {text-decoration: underline; }
 a:active {text-decoration: underline; }
 
-p a:link { color: #00a285; }
-p a:visited { color: #02d2b5; }
+p a:link { color: #00695c; }
+p a:visited { color: #00796b; }
 
 .navigation a { display: inline-block; padding-left: 0; padding-right: 3px; }
 .navigation a:link { color: #666; text-decoration: none; }
@@ -276,8 +276,27 @@ td.itemname {white-space:nowrap; }
 td.itemunit {white-space:nowrap; }
 td.itemdesc { width:100%; }
 
-.nodescription, .inheritdescription { color: #c70; }
-.inheritdescription { display: none; }
+.nodescription { color: #c70; }
+.inheritdescription { color: #999; font-size: 0.9em; font-style: italic; }
+
+/* Visibility badges of PasDoc 1.0: small colored squares instead of text */
+.badge {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  font-size: 0;
+  vertical-align: middle;
+}
+.badge.vis-public    { background-color: #198754; }
+.badge.vis-published { background-color: #0d6efd; }
+.badge.vis-protected { background-color: #fd7e14; }
+.badge.vis-private   { background-color: #dc3545; }
+.badge.vis-automated { background-color: #6c757d; }
+
+/* Link to the source code line */
+p.source_position { margin: 0.3em 0 0 0; font-size: 0.85em; }
+p.source_position a { color: #999; }
 dl.parameters dt {
   color:blue;
 }
@@ -385,3 +404,14 @@ table.table_tag th > p:first-child,
 table.table_tag td > p:last-child,
 table.table_tag th > p:last-child,
        td.itemdesc > p:last-child { margin-bottom: 0em; }
+
+/* Sand theme, matching the website */
+body { background-color: #f4ead5; }
+p { color: #5f5445; }
+.navigation { background-color: #fbf6ea; border-color: #e0d0ad; }
+.sections { background: #f4ead5; }
+.sections .one_section a { border-bottom-color: #f4ead5; }
+tr.list, table.table_tag tr:nth-child(odd) { background: #fbf6ea; }
+tr.list2, table.table_tag tr:nth-child(even) { background: #f7efdd; }
+pre.longcode, pre.preformatted { background-color: #fbf6ea; }
+p.source_position a, .inheritdescription { color: #7a6c55; }
