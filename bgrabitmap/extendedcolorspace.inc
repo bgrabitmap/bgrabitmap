@@ -632,7 +632,7 @@ begin
   result.red := AMask.gray+(AMask.gray shl 8);
   result.green := result.red;
   result.blue := result.red;
-  result.alpha := AAlpha;
+  result.alpha := AAlpha+(AAlpha shl 8);
 end;
 
 {$IFDEF BGRABITMAP_EXTENDED_COLORSPACE}
