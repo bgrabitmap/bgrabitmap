@@ -128,8 +128,6 @@ const
 type
   { RGBA bitmap that can be used with OpenGL by converting it into a texture }
 
-  { TBGLBitmap }
-
   TBGLBitmap = class(TBGLCustomBitmap)
   protected
     class function GetOpenGLMaxTexSize: integer; override;

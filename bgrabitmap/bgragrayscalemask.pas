@@ -53,8 +53,6 @@ begin
 end;
 ```}
 
-  { TGrayscaleMask }
-
   TGrayscaleMask = class(specialize TGenericUniversalBitmap<TByteMask,TByteMaskColorspace>)
   private
      function GetScanLine(Y: Integer): PByte; inline;

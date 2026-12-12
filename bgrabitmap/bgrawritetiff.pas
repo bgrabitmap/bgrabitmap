@@ -62,8 +62,6 @@ type
 
   {* Extends the TFPCustomImageWriter to write the TIFF image format }
 
-  { TBGRAWriterTiff }
-
   TBGRAWriterTiff = class(TFPCustomImageWriter)
   protected
     FCompression: boolean;
