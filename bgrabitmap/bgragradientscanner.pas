@@ -1276,11 +1276,11 @@ begin
         bw := Int32or64(FColors[i].blue shl 8) + (((curPos) shl 8)*(FColors[i+1].blue-FColors[i].blue)) div (posDiff);
 
         if rw >= $ff00 then result.red := $ffff
-        else result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(255 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
+        else result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(256 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
         if gw >= $ff00 then result.green := $ffff
-        else result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(255 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
+        else result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(256 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
         if bw >= $ff00 then result.blue := $ffff
-        else result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(255 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
+        else result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(256 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
         result.alpha := Int32or64(FColors[i].alpha shl 8) + (((curPos) shl 8)*(FColors[i+1].alpha-FColors[i].alpha)) div (posDiff);
         result.alpha := result.alpha + (result.alpha shr 8);
       end;
@@ -1559,17 +1559,17 @@ begin
   if rw >= $ff00 then
     result.red := 65535
   else
-    result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(255 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
+    result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(256 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
 
   if gw >= $ff00 then
     result.green := 65535
   else
-    result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(255 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
+    result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(256 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
 
   if bw >= $ff00 then
     result.blue := 65535
   else
-    result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(255 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
+    result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(256 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
 
   result.alpha := (FColor1.alpha * b2 + FColor2.alpha * b + 511) shr 2;
 end;
