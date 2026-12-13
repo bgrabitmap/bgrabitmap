@@ -145,6 +145,17 @@ end;
      {** Stretches the values in the rectangle `ABounds` so that the darkest is 0 and the brightest is 255. If all values are equal and neither 0 nor 255, they become 255 }
      procedure InplaceNormalize(ABounds: TRect); overload;
 
+     {** Fills the rectangle (`x`, `y`)-(`x2`, `y2`) with a gradient from the value `c1` to the value `c2`. The values are interpolated linearly, as they are linear like an opacity. For a linear or reflected gradient, the value changes from `o1` to `o2`. For a radial, diamond or angular gradient, `o1` is the center and `o2` a point at the end of the gradient. If `Sinus` is True, the values oscillate between `c1` and `c2` following a sine wave, starting from the middle value, with one period from `o1` to `o2`. The draw mode only matters with `dmXor`, otherwise the values are replaced.
+
+       It is equivalent to filling the mask with a TBGRAGradientScanner created with the same TByteMask values. By comparison, the TBGRAGradientScanner from black to white, which has no gamma correction, gives values that are not linear: about 79 instead of 128 in the middle }
+     procedure GradientFill(x, y, x2, y2: integer; c1, c2: TByteMask;
+       gtype: TGradientType; o1, o2: TPointF; mode: TDrawMode = dmSet;
+       Sinus: Boolean = False); overload;
+     {** Fills the rectangle (`x`, `y`)-(`x2`, `y2`) with the colors of `gradient`, for example a TBGRAMultiGradient. Each color gives its linear luminance, as when filling the mask with a scanner, and its alpha is ignored. The interpolation between colors depends on `gradient`: an sRGB interpolation, as in a gradient without gamma correction, is not linear in the values of the mask }
+     procedure GradientFill(x, y, x2, y2: integer; gradient: TBGRACustomGradient;
+       gtype: TGradientType; o1, o2: TPointF; mode: TDrawMode = dmSet;
+       Sinus: Boolean = False); overload;
+
      //return type helpers
      {** Creates an empty mask }
      function NewBitmap: TGrayscaleMask; overload; override;
@@ -224,7 +235,7 @@ operator = (const c1, c2: TByteMask): boolean; inline;
 
 implementation
 
-uses BGRABlend, BGRATransform;
+uses BGRABlend, BGRATransform, BGRAGradientScanner;
 
 operator = (const c1, c2: TByteMask): boolean;
 begin
@@ -290,18 +301,13 @@ begin
   if AAlpha=0 then exit;
   if AAlpha=65535 then
   begin
-    if ASourceStride = 1 then
+    while ACount > 0 do
     begin
-      move(ASource^, ADest^, ACount);
-      inc(ASource, ACount);
-    end else
-      while ACount > 0 do
-      begin
-        ADest^.gray := ADest^.gray xor ASource^.gray;
-        inc(ADest);
-        dec(ACount);
-        inc(PByte(ASource), ASourceStride);
-      end;
+      ADest^.gray := ADest^.gray xor ASource^.gray;
+      inc(ADest);
+      dec(ACount);
+      inc(PByte(ASource), ASourceStride);
+    end;
   end else
   begin
     if AAlpha > 32768 then alphaOver := AAlpha+1 else alphaOver := AAlpha;
@@ -1153,6 +1159,34 @@ begin
         end;
       end;
     end;
+  end;
+end;
+
+procedure TGrayscaleMask.GradientFill(x, y, x2, y2: integer; c1,
+  c2: TByteMask; gtype: TGradientType; o1, o2: TPointF; mode: TDrawMode;
+  Sinus: Boolean);
+var
+  scanner: TBGRAGradientScanner;
+begin
+  scanner := TBGRAGradientScanner.Create(c1, c2, gtype, o1, o2, Sinus);
+  try
+    FillRect(x, y, x2, y2, scanner, mode);
+  finally
+    scanner.Free;
+  end;
+end;
+
+procedure TGrayscaleMask.GradientFill(x, y, x2, y2: integer;
+  gradient: TBGRACustomGradient; gtype: TGradientType; o1, o2: TPointF;
+  mode: TDrawMode; Sinus: Boolean);
+var
+  scanner: TBGRAGradientScanner;
+begin
+  scanner := TBGRAGradientScanner.Create(gradient, gtype, o1, o2, Sinus);
+  try
+    FillRect(x, y, x2, y2, scanner, mode);
+  finally
+    scanner.Free;
   end;
 end;
 

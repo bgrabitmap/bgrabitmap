@@ -282,7 +282,7 @@ type
     function GetGradientExpandedColorSinus(a: single): TExpandedPixel;
     procedure UpdateGetGradientColorFunctions;
   public
-    {** Creates a gradient from black to white, without gamma correction, which can be used as a mask. For a linear or reflected gradient, the color changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient, the shape being a circle or a square }
+    {** Creates a gradient from black to white, without gamma correction, which can be used as a mask in a TBGRABitmap. Filling a TGrayscaleMask with it gives values that are not linear, about 79 instead of 128 in the middle: use the constructor with TByteMask values instead. For a linear or reflected gradient, the color changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient, the shape being a circle or a square }
     constructor Create(AGradientType: TGradientType; AOrigin, d1: TPointF); overload;
     {** Creates a gradient from black to white, without gamma correction. `AOrigin` is the center, `d1` and `d2` the ends of the two axes }
     constructor Create(AGradientType: TGradientType; AOrigin, d1, d2: TPointF); overload;
@@ -297,6 +297,12 @@ type
     {** Creates a gradient from `c1` to `c2`. `AOrigin` is the center, `d1` and `d2` the ends of the two axes, which makes an ellipse or a parallelogram. Linear and reflected gradients raise an exception, as they use only `d1` }
     constructor Create(c1, c2: TBGRAPixel; AGradientType: TGradientType; AOrigin, d1, d2: TPointF;
                        gammaColorCorrection: boolean = True; Sinus: Boolean=False); overload;
+    {** Creates a gradient from the mask value `c1` to `c2`, to fill a TGrayscaleMask. The values are interpolated linearly, as the values of a mask are linear like an opacity: this is done with gamma correction, which makes the expanded colors linear. For a linear or reflected gradient, the value changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient }
+    constructor Create(c1, c2: TByteMask; AGradientType: TGradientType; AOrigin, d1: TPointF;
+                       Sinus: Boolean=False); overload;
+    {** Creates a gradient from the mask value `c1` to `c2`, interpolated linearly. `AOrigin` is the center, `d1` and `d2` the ends of the two axes. Linear and reflected gradients raise an exception, as they use only `d1` }
+    constructor Create(c1, c2: TByteMask; AGradientType: TGradientType; AOrigin, d1, d2: TPointF;
+                       Sinus: Boolean=False); overload;
 
     {** Creates a gradient with the colors of `gradient`, for example a TBGRAMultiGradient. For a linear or reflected gradient, the color changes from `AOrigin` to `d1`. For a radial, diamond or angular gradient, `AOrigin` is the center and `d1` a point at the end of the gradient, the shape being a circle or a square. If `AGradientOwner` is True, `gradient` is freed with the scanner }
     constructor Create(gradient: TBGRACustomGradient; AGradientType: TGradientType; AOrigin, d1: TPointF;
@@ -310,6 +316,8 @@ type
 
     {** Changes the colors to a gradient from `c1` to `c2` }
     procedure SetGradient(c1,c2: TBGRAPixel; AGammaCorrection: boolean = true); overload;
+    {** Changes the colors to a gradient from the mask value `c1` to `c2`, interpolated linearly }
+    procedure SetGradient(c1,c2: TByteMask); overload;
     {** Changes the colors to those of `AGradient`, which is freed with the scanner if `AOwner` is True }
     procedure SetGradient(AGradient: TBGRACustomGradient; AOwner: boolean); overload;
     destructor Destroy; override;
@@ -1276,11 +1284,11 @@ begin
         bw := Int32or64(FColors[i].blue shl 8) + (((curPos) shl 8)*(FColors[i+1].blue-FColors[i].blue)) div (posDiff);
 
         if rw >= $ff00 then result.red := $ffff
-        else result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(255 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
+        else result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(256 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
         if gw >= $ff00 then result.green := $ffff
-        else result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(255 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
+        else result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(256 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
         if bw >= $ff00 then result.blue := $ffff
-        else result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(255 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
+        else result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(256 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
         result.alpha := Int32or64(FColors[i].alpha shl 8) + (((curPos) shl 8)*(FColors[i+1].alpha-FColors[i].alpha)) div (posDiff);
         result.alpha := result.alpha + (result.alpha shr 8);
       end;
@@ -1559,17 +1567,17 @@ begin
   if rw >= $ff00 then
     result.red := 65535
   else
-    result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(255 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
+    result.red := (GammaExpansionTab[rw shr 8]*UInt32or64(256 - (rw and 255)) + GammaExpansionTab[(rw shr 8)+1]*UInt32or64(rw and 255)) shr 8;
 
   if gw >= $ff00 then
     result.green := 65535
   else
-    result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(255 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
+    result.green := (GammaExpansionTab[gw shr 8]*UInt32or64(256 - (gw and 255)) + GammaExpansionTab[(gw shr 8)+1]*UInt32or64(gw and 255)) shr 8;
 
   if bw >= $ff00 then
     result.blue := 65535
   else
-    result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(255 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
+    result.blue := (GammaExpansionTab[bw shr 8]*UInt32or64(256 - (bw and 255)) + GammaExpansionTab[(bw shr 8)+1]*UInt32or64(bw and 255)) shr 8;
 
   result.alpha := (FColor1.alpha * b2 + FColor2.alpha * b + 511) shr 2;
 end;
@@ -1976,6 +1984,16 @@ begin
   InitGradient;
 end;
 
+procedure TBGRAGradientScanner.SetGradient(c1, c2: TByteMask);
+begin
+  if Assigned(FGradient) and FGradientOwner then FreeAndNil(FGradient);
+  // linear interpolation of expanded colors, which are linear like mask values
+  FGradient := TBGRASimpleGradientWithGammaCorrection.Create(
+    ByteMaskToExpandedPixel(c1), ByteMaskToExpandedPixel(c2));
+  FGradientOwner := true;
+  InitGradient;
+end;
+
 procedure TBGRAGradientScanner.SetGradient(AGradient: TBGRACustomGradient;
   AOwner: boolean);
 begin
@@ -2173,6 +2191,23 @@ begin
   FGradient := nil;
   if AGradientType in[gtLinear,gtReflected] then raise EInvalidArgument.Create('Two directions are not required for linear and reflected gradients');
   SetGradient(c1,c2,gammaColorCorrection);
+  Init(AGradientType,AOrigin,d1,d2,AffineMatrixIdentity,Sinus);
+end;
+
+constructor TBGRAGradientScanner.Create(c1, c2: TByteMask;
+  AGradientType: TGradientType; AOrigin, d1: TPointF; Sinus: Boolean);
+begin
+  FGradient := nil;
+  SetGradient(c1,c2);
+  Init(AGradientType,AOrigin,d1,AffineMatrixIdentity,Sinus);
+end;
+
+constructor TBGRAGradientScanner.Create(c1, c2: TByteMask;
+  AGradientType: TGradientType; AOrigin, d1, d2: TPointF; Sinus: Boolean);
+begin
+  FGradient := nil;
+  if AGradientType in[gtLinear,gtReflected] then raise EInvalidArgument.Create('Two directions are not required for linear and reflected gradients');
+  SetGradient(c1,c2);
   Init(AGradientType,AOrigin,d1,d2,AffineMatrixIdentity,Sinus);
 end;
 
