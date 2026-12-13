@@ -147,7 +147,7 @@ end;
 
      {** Fills the rectangle (`x`, `y`)-(`x2`, `y2`) with a gradient from the value `c1` to the value `c2`. The values are interpolated linearly, as they are linear like an opacity. For a linear or reflected gradient, the value changes from `o1` to `o2`. For a radial, diamond or angular gradient, `o1` is the center and `o2` a point at the end of the gradient. If `Sinus` is True, the values oscillate between `c1` and `c2` following a sine wave, starting from the middle value, with one period from `o1` to `o2`. The draw mode only matters with `dmXor`, otherwise the values are replaced.
 
-       By comparison, filling the mask with a TBGRAGradientScanner from black to white, which has no gamma correction, gives values that are not linear: about 79 instead of 128 in the middle }
+       It is equivalent to filling the mask with a TBGRAGradientScanner created with the same TByteMask values. By comparison, the TBGRAGradientScanner from black to white, which has no gamma correction, gives values that are not linear: about 79 instead of 128 in the middle }
      procedure GradientFill(x, y, x2, y2: integer; c1, c2: TByteMask;
        gtype: TGradientType; o1, o2: TPointF; mode: TDrawMode = dmSet;
        Sinus: Boolean = False); overload;
@@ -1166,15 +1166,13 @@ procedure TGrayscaleMask.GradientFill(x, y, x2, y2: integer; c1,
   c2: TByteMask; gtype: TGradientType; o1, o2: TPointF; mode: TDrawMode;
   Sinus: Boolean);
 var
-  gradient: TBGRACustomGradient;
+  scanner: TBGRAGradientScanner;
 begin
-  // interpolation of the expanded values, which are linear like the values of the mask
-  gradient := TBGRASimpleGradientWithGammaCorrection.Create(
-    ByteMaskToExpandedPixel(c1), ByteMaskToExpandedPixel(c2));
+  scanner := TBGRAGradientScanner.Create(c1, c2, gtype, o1, o2, Sinus);
   try
-    GradientFill(x, y, x2, y2, gradient, gtype, o1, o2, mode, Sinus);
+    FillRect(x, y, x2, y2, scanner, mode);
   finally
-    gradient.Free;
+    scanner.Free;
   end;
 end;
 
