@@ -44,8 +44,6 @@ type
 
   { Reader for JPEG image format }
 
-  { TBGRAReaderJpeg }
-
   TBGRAReaderJpeg = class(TFPReaderJPEG)
     constructor Create; override;
   protected

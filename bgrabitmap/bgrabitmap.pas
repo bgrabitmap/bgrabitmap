@@ -79,8 +79,6 @@ type
       {$IFDEF LCLwin32}
         {* Import version for Windows }
 
-        { TBGRABitmap }
-
         TBGRABitmap = class(TBGRAWinBitmap)
       {$ELSE}
         {$IFDEF LCLgtk}

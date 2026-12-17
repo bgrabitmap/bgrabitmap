@@ -10,8 +10,6 @@ uses
 type
   { Reader for P?M image format }
 
-  { TBGRAReaderPNM }
-
   TBGRAReaderPNM = class(TFPReaderPNM)
     protected
       class function InternalSize(Str: TStream): TPoint; override;

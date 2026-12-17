@@ -82,7 +82,6 @@ type
 
   {* Base class for the universal bitmap (of any colorspace) }
 
-  { TCustomUniversalBitmap }
   TCustomUniversalBitmap = class;
   TCustomUniversalBitmapArray = array of TCustomUniversalBitmap;
 

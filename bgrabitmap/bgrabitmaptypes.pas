@@ -27,7 +27,7 @@ uses
 {=== Miscellaneous types ===}
 
   {* Current version expressed as an integer with each part multiplied by 100 }
-  const BGRABitmapVersion = 11070100;
+  const BGRABitmapVersion = 11080000;
 
   {* String representation of the version, numbers separated by dots }
   function BGRABitmapVersionStr: string;
@@ -651,13 +651,16 @@ type
     {** Lanczos with radius 4, high contrast }
     rfLanczos4,
     {** Best quality using rfMitchell or rfSpline }
-    rfBestQuality);
+    rfBestQuality,
+    {** Nearest neighbor: each pixel is copied from the source pixel under its center,
+        without any blending. When getting a pixel, same as _rfBox_ }
+    rfNearest);
 
 const
   {** List of strings to represent resample filters }
   ResampleFilterStr : array[TResampleFilter] of string =
    ('Box','Linear','HalfCosine','Cosine','Bicubic','Mitchell','Spline',
-    'Lanczos2','Lanczos3','Lanczos4','BestQuality');
+    'Lanczos2','Lanczos3','Lanczos4','BestQuality','Nearest');
 
   {** Gives the sample filter represented by a string }
   function StrToResampleFilter(str: string): TResampleFilter;

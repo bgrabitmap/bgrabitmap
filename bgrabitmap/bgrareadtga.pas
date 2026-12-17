@@ -23,8 +23,6 @@ uses FPReadTGA, FPimage, BGRAClasses;
 type
   { Reader for TGA image format }
 
-  { TBGRAReaderTarga }
-
   TBGRAReaderTarga = class (TFPReaderTarga)
   private
     function GetBitsPerPixel: byte;

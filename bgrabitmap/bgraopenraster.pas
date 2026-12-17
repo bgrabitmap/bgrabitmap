@@ -70,8 +70,6 @@ type
 
   { Reader for ORA image format (flattened) }
 
-  { TFPReaderOpenRaster }
-
   TFPReaderOpenRaster = class(TFPCustomImageReader)
     private
       FWidth,FHeight,FNbLayers: integer;

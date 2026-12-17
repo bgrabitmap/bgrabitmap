@@ -67,8 +67,6 @@ type
 
   { Reader for Phoxo image (flattened) }
 
-  { TBGRAReaderOXO }
-
   TBGRAReaderOXO = class(TFPCustomImageReader)
   private
     FWidth,FHeight,FNbLayers: integer;

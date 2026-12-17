@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-linking-exception
 
-{ SVG format implementation }
-unit BGRASVG;
+{ @abstract(Reading, writing and drawing of SVG documents, with TBGRASVG.)
 
-{$mode objfpc}{$H+}
-
-interface
-
-uses
-  BGRAClasses, SysUtils, BGRABitmapTypes, DOM, BGRAUnits, BGRASVGShapes,
-  BGRACanvas2D, BGRASVGType, FPimage;
-
-{ An SVG file has a width and height which describe the viewport size. It is not however really
+  An SVG file has a width and height which describe the viewport size. It is not however really
   the size of the content. The latter is defined as a rectangle called viewbox. There are thus
   various ways of drawing an SVG file. If the viewbox is not specified, then it is a rectangle
   with origin (0,0) and with the same size as the viewport. In this case, a pixel in the viewbox
   corresponds to a pixel in the viewport. Otherwise, viewbox is scaled to fit the viewport.
 
-  ------ Different DPIs -----------------
+  **Different DPIs**
 
   The default DPI of the SVG file is the DPI used to convert between pixel units and other units
   like centimeters or inches. In general, this should not be used to scale the image, because it
@@ -30,7 +21,7 @@ uses
   on a display for which the apparent DPI is different (this can be set systemwide on Windows and
   Linux).
 
-  ------ Various ways of scaling --------
+  **Various ways of scaling**
 
   There are various functions to draw and also to get the presentation matrix. The latter is
   a matrix, not including the translation to x and y, that contains all transforms to apply
@@ -74,8 +65,16 @@ uses
   Drawing inside a rectangle of the size defined by the SVG. That will draw the SVG as it is
   supposed to look like. One can do that by calling StretchDraw with a unit parameter. You would
   typically use pixel units and this will draw to the size WidthAsPixel by HeightAsPixel.
+}
+unit BGRASVG;
 
-  }
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  BGRAClasses, SysUtils, BGRABitmapTypes, DOM, BGRAUnits, BGRASVGShapes,
+  BGRACanvas2D, BGRASVGType, FPimage;
 
 type
   TCSSUnit = BGRAUnits.TCSSUnit;
@@ -235,78 +234,146 @@ end;
     procedure UnitsRecompute(Sender: TObject);
     procedure SetAttribute(AName: string; AValue: string); override;
   public
+    {** Creates an empty SVG document }
     constructor Create; overload;
+    {** Creates an empty SVG document with the given size }
     constructor Create(AWidth,AHeight: single; AUnit: TCSSUnit); overload;
+    {** Creates an SVG document by loading a file }
     constructor Create(AFilenameUTF8: string); overload;
+    {** Creates an SVG document by loading it from a stream }
     constructor Create(AStream: TStream); overload;
+    {** Creates an SVG document from its XML text }
     constructor CreateFromString(AUTF8String: string);
     destructor Destroy; override;
+    {** Returns a copy of the document, to be freed by the caller }
     function Duplicate: TBGRASVG;
+    {** Sets the size of the document to the visible size of its viewbox, multiplied by `AScale`, so that there is no empty margin when drawing it }
     procedure CropToViewBox(AScale: single = 1);
+    {** Replaces the document with the content of a file }
     procedure LoadFromFile(AFilenameUTF8: string);
+    {** Replaces the document with the content of a stream. `AURI` is the base address used to resolve relative links }
     procedure LoadFromStream(AStream: TStream; AURI: UnicodeString = 'stream:');
+    {** Replaces the document with the content of a resource }
     procedure LoadFromResource(AFilename: string);
+    {** Saves the document to a file }
     procedure SaveToFile(AFilenameUTF8: string);
+    {** Saves the document to a stream as XML }
     procedure SaveToStream(AStream: TStream);
+    {** Draws the content in user coordinates, with the origin of the SVG at (`x`, `y`), ignoring the viewbox and the size of the document. `AUnit` is the unit of the canvas coordinates }
     procedure Draw(ACanvas2d: TBGRACanvas2D; x,y: single; AUnit: TCSSUnit = cuPixel); overload;
+    {** Draws the content in user coordinates, scaled from `DefaultDpi` to `destDpi` }
     procedure Draw(ACanvas2d: TBGRACanvas2D; x,y: single; destDpi: single); overload;
+    {** Draws the content in user coordinates, scaled from `DefaultDpi` to `destDpi`, which can be different horizontally and vertically }
     procedure Draw(ACanvas2d: TBGRACanvas2D; x,y: single; destDpi: TPointF); overload;
+    {** Draws the viewbox aligned on (`x`, `y`). `AHorizAlign` and `AVertAlign` give the point of the viewbox that is placed at (`x`, `y`). If `AScale` is True, the viewbox is scaled to the size of the document }
     procedure Draw(ACanvas2d: TBGRACanvas2D; AHorizAlign: TAlignment; AVertAlign: TTextLayout; x,y: single; AUnit: TCSSUnit = cuPixel; AScale: boolean = true); overload;
+    {** Draws the viewbox aligned on (`x`, `y`), scaled from `DefaultDpi` to `destDpi` }
     procedure Draw(ACanvas2d: TBGRACanvas2D; AHorizAlign: TAlignment; AVertAlign: TTextLayout; x,y: single; destDpi: single; AScale: boolean = true); overload;
+    {** Draws the viewbox aligned on (`x`, `y`), scaled from `DefaultDpi` to `destDpi` }
     procedure Draw(ACanvas2d: TBGRACanvas2D; AHorizAlign: TAlignment; AVertAlign: TTextLayout; x,y: single; destDpi: TPointF; AScale: boolean = true); overload;
+    {** Draws the viewbox in the rectangle at (`x`, `y`) of size `w` x `h`. If `useSvgAspectRatio` is False, it is stretched to fill the rectangle, otherwise it is placed according to `preserveAspectRatio` }
     procedure StretchDraw(ACanvas2d: TBGRACanvas2D; x,y,w,h: single; useSvgAspectRatio: boolean = false); overload;
+    {** Draws the viewbox in the rectangle `r`, stretched or according to `preserveAspectRatio` }
     procedure StretchDraw(ACanvas2d: TBGRACanvas2D; r: TRectF; useSvgAspectRatio: boolean = false); overload;
+    {** Draws the document at (`x`, `y`) with its own size, as it is meant to look. `AUnit` is the unit of the canvas coordinates }
     procedure StretchDraw(ACanvas2d: TBGRACanvas2D; x, y: single; AUnit: TCSSUnit); overload;
+    {** Draws the viewbox in a rectangle, keeping its proportions. If `ASlice` is False, it fits in the rectangle, otherwise it covers it and can overflow. `AHorizAlign` and `AVertAlign` place it within the rectangle }
     procedure StretchDraw(ACanvas2d: TBGRACanvas2D; AHorizAlign: TAlignment;
       AVertAlign: TTextLayout; x,y,w,h: single; ASlice: boolean = false); overload;
+    {** Draws the viewbox in the rectangle `r`, keeping its proportions, as the previous overload }
     procedure StretchDraw(ACanvas2d: TBGRACanvas2D; AHorizAlign: TAlignment;
       AVertAlign: TTextLayout; r: TRectF; ASlice: boolean = false); overload;
+    {** Returns the rectangle where the viewbox would be drawn by `StretchDraw` with the same parameters }
     function GetStretchRectF(AHorizAlign: TAlignment; AVertAlign: TTextLayout; x,y,w,h: single; ASlice: boolean = false): TRectF; overload;
+    {** Returns the rectangle where the viewbox would be drawn in the given rectangle, according to `preserveAspectRatio` }
     function GetStretchRectF(x,y,w,h: single): TRectF; overload;
+    {** Returns the transformation from user coordinates applied by `Draw` with an alignment, without the translation to (`x`, `y`) }
     function GetPresentationMatrix(AHorizAlign: TAlignment; AVertAlign: TTextLayout;
       AUnit: TCSSUnit; AScale: boolean): TAffineMatrix;
+    {** Returns the transformation from user coordinates applied by `StretchDraw` in a rectangle of size `w` x `h` }
     function GetStretchPresentationMatrix(w,h: single; useSvgAspectRatio: boolean = false): TAffineMatrix; overload;
+    {** Returns the transformation from user coordinates applied by `StretchDraw` with an alignment, in a rectangle of size `w` x `h` }
     function GetStretchPresentationMatrix(AHorizAlign: TAlignment; AVertAlign: TTextLayout; w,h: single; ASlice: boolean = false): TAffineMatrix; overload;
+    {** Returns the transformation from user coordinates applied by `StretchDraw` with a unit }
     function GetStretchPresentationMatrix(AUnit: TCSSUnit): TAffineMatrix; overload;
+    {** Returns the element with the attribute `id` equal to `AID`, or nil }
     function FindElementById(AID: string): TSVGElement; overload;
+    {** Returns the element of class `AClass` with the attribute `id` equal to `AID`, or nil }
     function FindElementById(AID: string; AClass: TSVGFactory): TSVGElement; overload;
+    {** Calls `ACallback` for each element, and for the elements they contain if `ARecursive` is True }
     procedure IterateElements(ACallback: TIterateElementCallback; AData: pointer;
       ARecursive: boolean); override;
+    {** Converts the coordinates and sizes of the elements to `AUnit`, except `Width`, `Height`, `ContainerWidth` and `ContainerHeight` }
     procedure ConvertToUnit(AUnit: TCSSUnit); override; //except Width, Height, ContainerWidth, ContainerHeight
+    {** Document as XML text. Setting it loads a new document }
     property AsUTF8String: utf8string read GetUTF8String write SetUTF8String;
+    {** Converter between units, according to the size, viewbox and DPI of the document }
     property Units: TSVGUnits read GetUnits;
+    {** Default font size, used by texts and by the em unit }
     property FontSize: TFloatWithCSSUnit read GetFontSize write SetFontSize;
+    {** Current color, used by elements whose fill or stroke is `currentColor` }
     property Color: TBGRAPixel read GetColor write SetColor;
+    {** Width of the document (attribute `width`), which can be a percentage of `ContainerWidth` }
     property Width: TFloatWithCSSUnit read GetWidth write SetWidth;
+    {** Height of the document (attribute `height`), which can be a percentage of `ContainerHeight` }
     property Height: TFloatWithCSSUnit read GetHeight write SetHeight;
+    {** Width of the document with percentages resolved }
     property ComputedWidth: TFloatWithCSSUnit read GetComputedWidth;
+    {** Height of the document with percentages resolved }
     property ComputedHeight: TFloatWithCSSUnit read GetComputedHeight;
+    {** Width of the document in pixels, according to `DefaultDpi` }
     property WidthAsPixel: single read GetWidthAsPixel write SetWidthAsPixel;
+    {** Height of the document in pixels, according to `DefaultDpi` }
     property HeightAsPixel: single read GetHeightAsPixel write SetHeightAsPixel;
+    {** Width of the document in centimeters }
     property WidthAsCm: single read GetWidthAsCm write SetWidthAsCm;
+    {** Height of the document in centimeters }
     property HeightAsCm: single read GetHeightAsCm write SetHeightAsCm;
+    {** Width of the document in inches }
     property WidthAsInch: single read GetWidthAsInch write SetWidthAsInch;
+    {** Height of the document in inches }
     property HeightAsInch: single read GetHeightAsInch write SetHeightAsInch;
+    {** Width of the container, used when the width of the document is a percentage. It is not saved in the file }
     property ContainerWidth: TFloatWithCSSUnit read GetContainerWidth write SetContainerWidth;
+    {** Width of the container in pixels }
     property ContainerWidthAsPixel: single read GetContainerWidthAsPixel write SetContainerWidthAsPixel;
+    {** Height of the container, used when the height of the document is a percentage. It is not saved in the file }
     property ContainerHeight: TFloatWithCSSUnit read GetContainerHeight write SetContainerHeight;
+    {** Height of the container in pixels }
     property ContainerHeightAsPixel: single read GetContainerHeightAsPixel write SetContainerHeightAsPixel;
+    {** Whether a viewer may zoom and pan the document (attribute `zoomAndPan`) }
     property Zoomable: boolean read GetZoomable write SetZoomable;
+    {** Rectangle of user coordinates that is shown. If the file does not specify it, it has the origin (0, 0) and the size of the document in pixels }
     property ViewBox: TSVGViewBox read GetViewBox write SetViewBox;
+    {** Viewbox converted to `AUnit` }
     property ViewBoxInUnit[AUnit: TCSSUnit]: TSVGViewBox read GetViewBox;
+    {** Top-left corner of the viewbox converted to `AUnit` }
     property ViewMinInUnit[AUnit: TCSSUnit]: TPointF read GetViewMin;
+    {** Size of the viewbox converted to `AUnit` }
     property ViewSizeInUnit[AUnit: TCSSUnit]: TPointF read GetViewSize;
+    {** Width taken by the viewbox when drawn at the size of the document, according to `preserveAspectRatio` }
     property VisualWidth: TFloatWithCSSUnit read GetVisualWidth;
+    {** Height taken by the viewbox when drawn at the size of the document, according to `preserveAspectRatio` }
     property VisualHeight: TFloatWithCSSUnit read GetVisualHeight;
+    {** `VisualWidth` in pixels }
     property VisualWidthAsPixel: single read GetVisualWidthAsPixel;
+    {** `VisualHeight` in pixels }
     property VisualHeightAsPixel: single read GetVisualHeightAsPixel;
+    {** Attribute of the root element }
     property Attribute[AName: string]: string read GetAttribute write SetAttribute;
+    {** Attribute of the root element, or `ADefault` if it is not defined }
     property AttributeDef[AName: string; ADefault: string]: string read GetAttribute;
+    {** DPI used to convert between pixels and physical units such as centimeters. It is 96 by default, as in CSS, and is not saved in the file }
     property DefaultDpi: single read FDefaultDpi write SetDefaultDpi; //this is not saved in the SVG file
+    {** Elements of the document, to read or modify them }
     property Content: TSVGContent read FContent;
+    {** Links between elements, for example to gradients. For tests or internal use }
     property DataLink: TSVGDataLink read FDataLink;//(for test or internal info)
+    {** How the viewbox is fitted in the size of the document: stretched, or with its proportions and an alignment }
     property preserveAspectRatio: TSVGPreserveAspectRatio read GetPreserveAspectRatio write SetPreserveAspectRatio;
+    {** Layer of the document, that is to say a group marked as layer at the root, as Inkscape does }
     property Layer[AIndex: integer]: TSVGGroup read GetLayer;
+    {** Number of layers }
     property LayerCount: integer read GetLayerCount;
   end;
 
@@ -332,6 +399,7 @@ end;
       property Scale: single read FScale write FScale;
   end;
 
+{** Registers the SVG reader with the image handlers of FPC, so that SVG files can be loaded by any TFPCustomImage. Loading SVG files with TBGRABitmap only requires this unit in the uses clause }
 procedure RegisterSvgFormat;
 
 implementation

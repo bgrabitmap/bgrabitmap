@@ -6879,7 +6879,10 @@ function TByteMaskHelper.ToExpandedPixel: TExpandedPixel;overload;
 begin Result := ByteMaskToExpandedPixel(Self) end;
 
 function TByteMaskHelper.ToExpandedPixel(AAlpha: word): TExpandedPixel;overload;
-begin result := ByteMaskToExpandedPixel(Self, AAlpha) end;
+begin
+  Result := ByteMaskToExpandedPixel(Self);
+  if result.alpha <> 0 then result.alpha := AAlpha;
+end;
 
 function TByteMaskHelper.ToHSLAPixel: THSLAPixel;overload;
 begin Result := ExpandedToHSLA(ByteMaskToExpandedPixel(Self)) end;

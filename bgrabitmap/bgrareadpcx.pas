@@ -23,8 +23,6 @@ uses FPImage, BGRAClasses, SysUtils, FPReadPCX, pcxcomn;
 type
   { Reader for PCX image format }
 
-  { TBGRAReaderPCX }
-
   TBGRAReaderPCX = class(TFPReaderPCX)
   protected
     FBuffer: packed array of byte;
