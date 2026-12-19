@@ -23,7 +23,8 @@ uses
   BGRAColorQuantization, BGRADithering, BGRAFreeType, BGRACustomTextFX, 
   BGRAWritePNG, BGRAGifFormat, BGRASceneTypes, BGRARenderer3D, 
   BGRAWriteBmpMioMap, BGRAPhoxo, BGRAFilterScanner, BGRAFilterType, 
-  BGRAFilterBlur, BGRAMultiFileType, BGRAWinResource, BGRAUnicode, BGRAClasses;
+  BGRAFilterBlur, BGRAMultiFileType, BGRAWinResource, BGRAUnicode, BGRAClasses,
+  libjxl, BGRAReadJxl, BGRAWriteJxl;
 
 implementation
 

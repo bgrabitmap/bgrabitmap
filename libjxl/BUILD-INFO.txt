@@ -1,0 +1,16 @@
+libjxl 0.12.0 as one self-contained jxl.dll (x64)
+
+Source:      https://github.com/libjxl/libjxl.git
+Tag:         v0.12.0
+Commit:      a7a9c787341cf703dede03c2009fa460cae5e5df
+Submodules:  028fb5a23661f123017c060daa546b55cf4bde29 third_party/brotli (028fb5a); 457c891775a7397bdb0376bb1031e6e027af1c48 third_party/highway (457c891); 96d9171c94b937a1b5f0293de7309ac16311b722 third_party/skcms (96d9171)
+Toolchain:   Visual Studio Build Tools 2026 18.11.12306.390, ClangCL (Clang 22.1.3 with MSVC-like command-line), Visual Studio 18 2026, x64
+Options:     JPEGXL_STATIC=ON (static libraries, static C runtime /MT), Release, Control Flow Guard,
+             CET-compatible on x64; jxl, jxl_cms and jxl_threads linked into one DLL by jxl_dll.cmake
+Imports:     KERNEL32.dll only
+Exports:     115 (every function of libjxl's shared jxl.dll, jxl_cms.dll and jxl_threads.dll)
+jxl.dll:     SHA-256 a45cb3551dd4ec7a1881741476cf6f240f76ca8a3be23f50603e15674d61a560
+Built:       2026-10-19 by Build-JxlDll.ps1 (https://github.com/ijbranch/libjxl-delphi)
+
+The libjxl source is unmodified. The licences of libjxl and of the libraries linked into jxl.dll
+(Brotli, Highway, skcms) are in this folder.

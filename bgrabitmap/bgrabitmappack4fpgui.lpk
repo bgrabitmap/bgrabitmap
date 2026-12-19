@@ -34,7 +34,7 @@
     <Description Value="Drawing routines with alpha blending and antialiasing"/>
     <License Value="modified LGPL"/>
     <Version Major="11" Minor="8"/>
-    <Files Count="106">
+    <Files Count="109">
       <Item1>
         <Filename Value="bgraanimatedgif.pas"/>
         <UnitName Value="BGRAAnimatedGif"/>
@@ -459,6 +459,18 @@
         <Filename Value="bgralightness.pas"/>
         <UnitName Value="BGRALightness"/>
       </Item106>
+      <Item107>
+        <Filename Value="libjxl.pas"/>
+        <UnitName Value="libjxl"/>
+      </Item107>
+      <Item108>
+        <Filename Value="bgrareadjxl.pas"/>
+        <UnitName Value="BGRAReadJxl"/>
+      </Item108>
+      <Item109>
+        <Filename Value="bgrawritejxl.pas"/>
+        <UnitName Value="BGRAWriteJxl"/>
+      </Item109>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="3">

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-linking-exception
-{ Classes to read and write animated GIF and animated PNG files. }
+{ Classes to read and write animated GIF, animated PNG and animated JPEG XL files. }
 unit BGRAAnimatedGif;
 
 {$mode objfpc}{$H+}
@@ -9,7 +9,7 @@ interface
 
 uses
   BGRAClasses, SysUtils, BGRAGraphics, FPImage, BGRABitmap, BGRABitmapTypes,
-  BGRAPalette, BGRAGifFormat{$IFDEF BGRABITMAP_USE_LCL}, ExtCtrls{$ENDIF};
+  BGRAPalette, BGRAGifFormat, BGRAWriteJxl{$IFDEF BGRABITMAP_USE_LCL}, ExtCtrls{$ENDIF};
 
 type
   TDisposeMode = BGRAGifFormat.TDisposeMode;
@@ -29,7 +29,8 @@ type
     'gbmUpdateBackgroundContinuously');
 
 type
-  {* Class to read/write animated GIF, supports animated PNG as well when specified }
+  {* Class to read/write animated GIF, supports animated PNG and animated JPEG XL
+     as well when specified }
   TBGRAAnimatedGif = class(TGraphic)
   private
     FAspectRatio: single;
@@ -47,10 +48,18 @@ type
     FInternalVirtualScreen, FRestoreImage: TBGRABitmap;
     FImageChanged: boolean;
 
+    // used when saving as JPEG XL
+    FComposedFrame, FComposedRestore: TBGRABitmap;
+    FComposedPreviousDisposeMode: TDisposeMode;
+    FComposedPreviousIndex: integer;
+
     {$IFDEF BGRABITMAP_USE_LCL}
     FTimer: TTimer;
     {$ENDIF}
 
+    procedure GetComposedFrame(AIndex: integer; out AImage: TBGRACustomBitmap;
+      out ADelayMs: integer);
+    procedure FreeComposedFrames;
     procedure CheckFrameIndex(AIndex: integer);
     function GetAverageDelayMs: integer;
     function GetCount: integer;
@@ -103,6 +112,7 @@ type
     procedure AssignImage(AImage: TFPCustomImage; AOwned: boolean);
     procedure LoadFromStreamAsGif(Stream: TStream; AMaxImageCount: integer);
     procedure LoadFromStreamAsPng(Stream: TStream; AMaxImageCount: integer);
+    procedure LoadFromStreamAsJxl(Stream: TStream; AMaxImageCount: integer);
     procedure LoadFromStreamAsStatic(Stream: TStream);
 
     procedure CheckSavable(AFormat: TBGRAImageFormat);
@@ -116,10 +126,16 @@ type
       ADitheringAlgorithm: TDitheringAlgorithm); overload; virtual;
 
   public
+
     EraseColor:     TColor;
     BackgroundMode: TGifBackgroundMode;
     LoopCount:      Word;
     LoopDone:       Integer;
+
+    {** Save to a stream using JPEG XL format. Frames are composed on the whole
+        canvas. Compression options can be specified with _AWriter_ (by default
+        lossless) }
+    procedure SaveToStreamAsJxl(Stream: TStream; AWriter: TBGRAWriterJxl = nil); virtual;
 
     constructor Create(filenameUTF8: string); overload;
     constructor Create(stream: TStream); overload;
@@ -162,7 +178,10 @@ type
         - draw mode in GIF is only dmSetExceptTransparent and draw mode in PNG is dmSet or dmDrawWithTransparency.
 
         PNG format is not limited to 256 colors, so there is no need for quantization even if it possible.
-        When PNG has a palette, it applies to all frames, whereas for GIF, there can be a palette for each frame. }
+        When PNG has a palette, it applies to all frames, whereas for GIF, there can be a palette for each frame.
+
+        JPEG XL format stores full frames, so all dispose modes and draw modes are supported.
+        It is saved as lossless, use SaveToStreamAsJxl to specify compression options. }
     procedure SaveToStream(Stream: TStream; AFormat: TBGRAImageFormat); overload;
     procedure LoadFromFile(const AFilenameUTF8: string); override;
     procedure SaveToFile(const AFilenameUTF8: string); override;
@@ -226,7 +245,7 @@ type
 implementation
 
 uses BGRABlend, BGRAUTF8,
-  BGRAReadPng, BGRAWritePng, BGRAPNGComn
+  BGRAReadPng, BGRAWritePng, BGRAPNGComn, BGRAReadJxl
   {$IFDEF BGRABITMAP_USE_LCL}, Graphics{$ENDIF};
 
 const
@@ -259,6 +278,7 @@ begin
   case AFormat of
     ifGif: SaveToStreamAsGif(Stream, AQuantizer, ADitheringAlgorithm);
     ifPng: SaveToStreamAsPng(Stream, AQuantizer, ADitheringAlgorithm);
+    ifJxl: SaveToStreamAsJxl(Stream);
     else
       raise Exception.Create('Unhandled image format (' + SuggestImageExtension(AFormat) + ')');
   end;
@@ -861,6 +881,7 @@ begin
   case DetectFileFormat(Stream) of
     ifGif: LoadFromStreamAsGif(Stream, AMaxImageCount);
     ifPng: LoadFromStreamAsPng(Stream, AMaxImageCount);
+    ifJxl: LoadFromStreamAsJxl(Stream, AMaxImageCount);
     ifUnknown: raise Exception.Create('Unknown image format');
   else
     LoadFromStreamAsStatic(Stream);
@@ -890,6 +911,7 @@ begin
   case AFormat of
     ifGif: SaveToStream(Stream, BGRAColorQuantizerFactory, daFloydSteinberg, AFormat);
     ifPng: SaveToStreamAsPng(Stream);
+    ifJxl: SaveToStreamAsJxl(Stream);
   else
     begin
       temp := TMemoryStream.Create;
@@ -1200,6 +1222,127 @@ begin
   finally
     mainBitmap.Free;
     reader.Free;
+  end;
+end;
+
+procedure TBGRAAnimatedGif.LoadFromStreamAsJxl(Stream: TStream;
+  AMaxImageCount: integer);
+var
+  reader: TBGRAReaderJxl;
+  frames: TJxlFrameArray;
+  i: integer;
+begin
+  reader := TBGRAReaderJxl.Create;
+  frames := nil;
+  try
+    frames := reader.ReadFrames(Stream, AMaxImageCount);
+    Clear;
+    // LoopCount is a Word; keep large finite loop counts finite.
+    if reader.LoopCount > High(LoopCount) then LoopCount := High(LoopCount)
+    else if reader.Animated then LoopCount := reader.LoopCount
+    else
+      LoopCount := 0;
+    SetSize(reader.Width, reader.Height);
+    // frames are already composed on the whole canvas
+    for i := 0 to high(frames) do
+    begin
+      AddFrame(frames[i].Image, 0, 0, frames[i].DelayMs, dmKeep, false, dmSet, true);
+      frames[i].Image := nil;
+    end;
+    if not reader.Animated and (Count = 1) then
+      FrameDelayMs[0] := 100;
+    Changed(self);
+  finally
+    for i := 0 to high(frames) do
+      frames[i].Image.Free;
+    reader.Free;
+  end;
+end;
+
+procedure TBGRAAnimatedGif.GetComposedFrame(AIndex: integer; out
+  AImage: TBGRACustomBitmap; out ADelayMs: integer);
+var
+  i: integer;
+begin
+  if FComposedFrame = nil then
+  begin
+    FComposedFrame := TBGRABitmap.Create(Width, Height);
+    FComposedPreviousIndex := -1;
+  end;
+  if AIndex <= FComposedPreviousIndex then
+  begin
+    // restart from the beginning
+    FComposedFrame.FillTransparent;
+    FComposedPreviousIndex := -1;
+  end;
+  // apply frames up to AIndex in the same way as when rendering
+  for i := FComposedPreviousIndex+1 to AIndex do
+  begin
+    if i > 0 then
+      case FComposedPreviousDisposeMode of
+        dmEraseArea:
+          with FImages[i-1] do
+            if Image <> nil then
+              FComposedFrame.EraseRect(
+                RectWithSize(Position.X, Position.Y, Image.Width, Image.Height), 255);
+        dmErase: FComposedFrame.FillTransparent;
+        dmRestore: if FComposedRestore <> nil then
+            FComposedFrame.PutImage(0, 0, FComposedRestore, dmSet);
+      end;
+    with FImages[i] do
+    begin
+      if DisposeMode = dmRestore then
+      begin
+        if FComposedRestore = nil then
+          FComposedRestore := TBGRABitmap.Create(Width, Height);
+        FComposedRestore.PutImage(0, 0, FComposedFrame, dmSet);
+      end;
+      if Image <> nil then
+        FComposedFrame.PutImage(Position.X, Position.Y, Image, DrawMode);
+      FComposedPreviousDisposeMode := DisposeMode;
+    end;
+  end;
+  FComposedPreviousIndex := AIndex;
+  AImage := FComposedFrame;
+  ADelayMs := FImages[AIndex].DelayMs;
+end;
+
+procedure TBGRAAnimatedGif.FreeComposedFrames;
+begin
+  FreeAndNil(FComposedFrame);
+  FreeAndNil(FComposedRestore);
+  FComposedPreviousIndex := -1;
+  FComposedPreviousDisposeMode := dmNone;
+end;
+
+procedure TBGRAAnimatedGif.SaveToStreamAsJxl(Stream: TStream;
+  AWriter: TBGRAWriterJxl);
+var
+  writer: TBGRAWriterJxl;
+  hasAlpha: boolean;
+  i, delayMs: integer;
+  image: TBGRACustomBitmap;
+begin
+  CheckSavable(ifJxl);
+  if Assigned(AWriter) then writer := AWriter
+    else writer := TBGRAWriterJxl.Create;
+  try
+    // check if transparency will be used
+    hasAlpha := false;
+    for i := 0 to Count-1 do
+    begin
+      GetComposedFrame(i, image, delayMs);
+      if image.HasTransparentPixels then
+      begin
+        hasAlpha := true;
+        break;
+      end;
+    end;
+    writer.AnimationWrite(Stream, Width, Height, Count, LoopCount,
+      hasAlpha, @GetComposedFrame);
+  finally
+    FreeComposedFrames;
+    if writer <> AWriter then writer.Free;
   end;
 end;
 
