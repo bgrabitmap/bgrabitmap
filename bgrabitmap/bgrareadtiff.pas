@@ -11,7 +11,7 @@
    Sample bitdepth: 1, 4, 8, 12, 16
    Color format: black and white, grayscale, RGB, colormap, L*a*b*
    Alpha channel: none, premultiplied, separated
-   Compression: packbits, LZW, deflate
+   Compression: packbits, LZW, deflate, self-contained JPEG chunks
    Endian-ness: little endian and big endian
    Orientation: any corner can be (0,0) and x/y can be flipped
    Planar configuration: 1 (channels together)
@@ -21,7 +21,7 @@
    Strips and tiles
 
  ToDo:
-   Compression: FAX, Jpeg...
+   Compression: FAX, JPEG with shared JPEGTables...
    Color format: ITU L*a*b*
    PlanarConfiguration: 2 (one chunk for each channel)
    XMP tag 700
@@ -172,6 +172,57 @@ function ResolutionUnitToTifResolutionUnit(AResolutionUnit: TResolutionUnit): DW
 {$ENDIF}
 
 implementation
+
+uses BGRAReadJpeg;
+
+// Compression 7 may contain a complete JPEG in each strip/tile. These bytes
+// must not go through the raw TIFF sample decoder (in particular YCbCr is
+// already converted by the JPEG reader). Shared JPEGTables are not handled.
+procedure ReadJPEGChunk(Buffer: Pointer; Count: PtrInt; Dest: TFPCustomImage;
+  Left, Top, Width, Height: LongWord; Orientation: Word);
+var
+  Stream: TMemoryStream;
+  Reader: TBGRAReaderJpeg;
+  Image: TFPCustomImage;
+  X, Y, SourceX, SourceY, DestX, DestY: Integer;
+begin
+  Stream := TMemoryStream.Create;
+  Reader := nil;
+  Image := nil;
+  try
+    Stream.WriteBuffer(Buffer^, Count);
+    Stream.Position := 0;
+    Reader := TBGRAReaderJpeg.Create;
+    if Assigned(BGRABitmapFactory) then
+      Image := BGRABitmapFactory.Create
+    else
+      Image := TFPMemoryImage.Create(0, 0);
+    Image.LoadFromStream(Stream, Reader);
+    if (Image.Width < Width) or (Image.Height < Height) then
+      raise FPImageException.Create('TIFF JPEG chunk dimensions are too small');
+    for Y := 0 to Integer(Height)-1 do
+      for X := 0 to Integer(Width)-1 do
+      begin
+        SourceX := Integer(Left)+X;
+        SourceY := Integer(Top)+Y;
+        case Orientation of
+          2: begin DestX := Dest.Width-1-SourceX; DestY := SourceY; end;
+          3: begin DestX := Dest.Width-1-SourceX; DestY := Dest.Height-1-SourceY; end;
+          4: begin DestX := SourceX; DestY := Dest.Height-1-SourceY; end;
+          5: begin DestX := SourceY; DestY := SourceX; end;
+          6: begin DestX := Dest.Width-1-SourceY; DestY := SourceX; end;
+          7: begin DestX := Dest.Width-1-SourceY; DestY := Dest.Height-1-SourceX; end;
+          8: begin DestX := SourceY; DestY := Dest.Height-1-SourceX; end;
+          else begin DestX := SourceX; DestY := SourceY; end;
+        end;
+        Dest.Colors[DestX, DestY] := Image.Colors[X, Y];
+      end;
+  finally
+    Image.Free;
+    Reader.Free;
+    Stream.Free;
+  end;
+end;
 
 {$IF FPC_FULLVERSION<30301}
 function CMYKToFPColor(C,M,Y,K: Word): TFPColor;
@@ -2125,7 +2176,30 @@ begin
       if CurByteCnt<=0 then continue;
       ReAllocMem(Chunk,CurByteCnt);
       SetStreamPos(CurOffset);
-      s.Read(Chunk^,CurByteCnt);
+      s.ReadBuffer(Chunk^,CurByteCnt);
+
+      if IFD.Compression = TiffCompressionJPEG then
+      begin
+        if ChunkType = tctTile then
+        begin
+          ChunkLeft := (ChunkIndex mod TilesAcross)*IFD.TileWidth;
+          ChunkTop := (ChunkIndex div TilesAcross)*IFD.TileLength;
+          ChunkWidth := Min(IFD.TileWidth, IFD.ImageWidth-ChunkLeft);
+          ChunkHeight := Min(IFD.TileLength, IFD.ImageHeight-ChunkTop);
+        end else
+        begin
+          ChunkLeft := 0;
+          ChunkTop := ChunkIndex*IFD.RowsPerStrip;
+          ChunkWidth := IFD.ImageWidth;
+          ChunkHeight := Min(IFD.RowsPerStrip, IFD.ImageHeight-ChunkTop);
+        end;
+        aContinue := true;
+        Progress(psRunning, 0, false, Rect(0,0,IFD.ImageWidth,ChunkTop), '', aContinue);
+        if not aContinue then break;
+        ReadJPEGChunk(Chunk, CurByteCnt, CurFPImg, ChunkLeft, ChunkTop,
+          ChunkWidth, ChunkHeight, IFD.Orientation);
+        continue;
+      end;
 
       // decompress
       if ChunkType=tctTile then
@@ -3407,7 +3481,31 @@ begin
       if CurByteCnt<=0 then continue;
       ReAllocMem(Chunk,CurByteCnt);
       SetStreamPos(CurOffset);
-      ReadBuffer(Chunk^,CurByteCnt);
+      if ReadBuffer(Chunk^,CurByteCnt) <> CurByteCnt then
+        TiffError('truncated chunk');
+
+      if IFD.Compression = TiffCompressionJPEG then
+      begin
+        if ChunkType = tctTile then
+        begin
+          ChunkLeft := (ChunkIndex mod TilesAcross)*IFD.TileWidth;
+          ChunkTop := (ChunkIndex div TilesAcross)*IFD.TileLength;
+          ChunkWidth := Min(IFD.TileWidth, IFD.ImageWidth-ChunkLeft);
+          ChunkHeight := Min(IFD.TileLength, IFD.ImageHeight-ChunkTop);
+        end else
+        begin
+          ChunkLeft := 0;
+          ChunkTop := ChunkIndex*IFD.RowsPerStrip;
+          ChunkWidth := IFD.ImageWidth;
+          ChunkHeight := Min(IFD.RowsPerStrip, IFD.ImageHeight-ChunkTop);
+        end;
+        aContinue := true;
+        Progress(psRunning, 0, false, Rect(0,0,IFD.ImageWidth,ChunkTop), '', aContinue);
+        if not aContinue then break;
+        ReadJPEGChunk(Chunk, CurByteCnt, CurFPImg, ChunkLeft, ChunkTop,
+          ChunkWidth, ChunkHeight, IFD.Orientation);
+        continue;
+      end;
 
       // decompress
       if ChunkType=tctTile then
