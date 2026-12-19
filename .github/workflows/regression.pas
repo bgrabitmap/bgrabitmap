@@ -107,7 +107,8 @@ var
   args: TStringList;
   success: boolean;
 begin
-  if (AMode <> 'core') and (AMode <> 'nogui') and (AMode <> 'cocoa') and (AMode <> 'webp') and (AMode <> 'win32') then
+  if (AMode <> 'core') and (AMode <> 'nogui') and (AMode <> 'cocoa') and (AMode <> 'webp') and
+     (AMode <> 'jxl') and (AMode <> 'win32') then
     raise Exception.Create('Unknown regression mode: '+AMode);
   source := ExpandFileName(Root+PathDelim+'test'+PathDelim+'regression'+PathDelim+NativePath(ASource));
   if not FileExists(source) then
@@ -127,6 +128,16 @@ begin
     exit;
   end;
   {$ENDIF}
+  {$IFDEF WINDOWS}
+  { only the 64-bit libjxl DLL is provided in the repository }
+  if (AMode = 'jxl') and not FileExists(Root+PathDelim+'libjxl'+PathDelim+
+    {$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF}) then
+  begin
+    WriteLn('SKIP: ',ASource,' requires libjxl\',{$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF});
+    Inc(Skipped);
+    exit;
+  end;
+  {$ENDIF}
   name := ChangeFileExt(ExtractFileName(source),'');
   outputDir := BuildDir+PathDelim+AMode+PathDelim+name;
   if not ForceDirectories(outputDir) then
@@ -136,11 +147,15 @@ begin
     CopyRuntime(Root+PathDelim+'libwebp'+PathDelim+
       {$IFDEF CPU64}'libwebp64.dll'{$ELSE}'libwebp32.dll'{$ENDIF},
       outputDir+PathDelim+{$IFDEF CPU64}'libwebp64.dll'{$ELSE}'libwebp32.dll'{$ENDIF});
+  if AMode = 'jxl' then
+    CopyRuntime(Root+PathDelim+'libjxl'+PathDelim+
+      {$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF},
+      outputDir+PathDelim+{$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF});
   {$ENDIF}
   args := TStringList.Create;
   try
     WriteLn('BUILD [',AMode,']: ',ASource);
-    if (AMode = 'core') or (AMode = 'webp') then
+    if (AMode = 'core') or (AMode = 'webp') or (AMode = 'jxl') then
     begin
       unitsDir := BuildDir+PathDelim+'core'+PathDelim+'units';
       if not ForceDirectories(unitsDir) then
@@ -170,7 +185,7 @@ begin
     begin
       WriteLn('RUN: ',ASource);
       args.Clear;
-      if (AMode <> 'core') and (AMode <> 'webp') then args.Add(outputDir);
+      if (AMode <> 'core') and (AMode <> 'webp') and (AMode <> 'jxl') then args.Add(outputDir);
       success := Execute(executable,args,outputDir,outputDir+PathDelim+'run.log',TestTimeout);
     end;
     if success then

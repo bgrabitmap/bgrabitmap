@@ -20,6 +20,11 @@ its compilation mode:
   installs libwebp; on Windows the runner copies the bundled 32/64-bit DLL
   beside the executable, retaining the normal automatic-loading test. macOS
   needs an installed libwebp runtime in its standard library search path.
+- `jxl`: the same core compilation, with a libjxl runtime (0.7 or later)
+  required. Linux CI installs libjxl; on Windows the runner copies the bundled
+  64-bit DLL (`libjxl/jxl64.dll`) beside the executable (a 32-bit run reports
+  the test as skipped, as the repository has no self-contained 32-bit DLL). macOS needs an installed
+  libjxl runtime in its standard library search path.
 - `nogui`: build the adjacent `.lpi` using LCL NoGUI, then run it headlessly.
 - `win32`: build the adjacent `.lpi` using Win32 and run on Windows only.
   The runner reports it as skipped on other systems.
@@ -29,7 +34,7 @@ its compilation mode:
 LCL projects must place the executable beside the project, using the source
 basename (and `.exe` on Windows). Core executables and units go into the build
 directory. LCL tests receive an absolute writable results directory as their
-first argument; core tests receive no arguments, including the `webp` test. Each program runs with its results directory as cwd,
+first argument; core tests receive no arguments, including the `webp` and `jxl` tests. Each program runs with its results directory as cwd,
 so it must not assume that cwd contains the executable or project sources.
 
 The runner saves `build.log`, `run.log` and generated results under
