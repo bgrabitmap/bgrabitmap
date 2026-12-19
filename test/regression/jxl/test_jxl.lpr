@@ -233,6 +233,7 @@ end;
 procedure TestFormatRegistration;
 var
   stream: TMemoryStream;
+  reader: TBGRAReaderJxl;
 const
   Codestream: array[0..3] of byte = ($FF, $0A, $00, $00);
   Container: array[0..11] of byte = ($00, $00, $00, $0C, $4A, $58, $4C, $20, $0D, $0A, $87, $0A);
@@ -256,6 +257,22 @@ begin
     stream.Position := 0;
     Require(DetectFileFormat(stream) = ifJxl, 'Codestream not detected');
   finally
+    stream.Free;
+  end;
+  stream := TShortReadStream.Create;
+  reader := TBGRAReaderJxl.Create;
+  try
+    stream.WriteBuffer(Codestream, sizeof(Codestream));
+    stream.WriteBuffer(Container, sizeof(Container));
+    stream.Position := sizeof(Codestream);
+    Require(reader.CheckContents(stream), 'Container not recognized after short read');
+    Require(stream.Position = sizeof(Codestream), 'Signature check consumed input');
+    stream.Size := stream.Size - 1;
+    stream.Position := sizeof(Codestream);
+    Require(not reader.CheckContents(stream), 'Incomplete container signature accepted');
+    Require(stream.Position = sizeof(Codestream), 'Failed signature check consumed input');
+  finally
+    reader.Free;
     stream.Free;
   end;
   WriteLn('PASS: format registration and detection');
@@ -569,6 +586,9 @@ var
   source: TBGRABitmap;
   stream: TMemoryStream;
   anim: TBGRAAnimatedGif;
+  reader: TBGRAReaderJxl;
+  frames: TJxlFrameArray;
+  i: integer;
 begin
   source := MakeGradient(10, 7, true);
   stream := TMemoryStream.Create;
@@ -579,6 +599,24 @@ begin
     try
       Require((anim.Count = 1) and (anim.Width = 10) and (anim.Height = 7) and
         (MaxDiff(anim.FrameImage[0], source) = 0), 'Static image in TBGRAAnimatedGif');
+
+      // a single frame is saved back as a still image
+      stream.Clear;
+      anim.SaveToStream(stream, ifJxl);
+      stream.Position := 0;
+      reader := TBGRAReaderJxl.Create;
+      try
+        frames := reader.ReadFrames(stream);
+        try
+          Require(not reader.Animated, 'Single frame saved as an animation');
+          Require((length(frames) = 1) and (MaxDiff(frames[0].Image, source) = 0),
+            'Single frame saved as still image');
+        finally
+          for i := 0 to high(frames) do frames[i].Image.Free;
+        end;
+      finally
+        reader.Free;
+      end;
     finally
       anim.Free;
     end;
@@ -586,7 +624,114 @@ begin
     stream.Free;
     source.Free;
   end;
-  WriteLn('PASS: static image loaded as animation');
+  WriteLn('PASS: static image loaded as animation and saved as still image');
+end;
+
+{ A truncated animation keeps the frames fully decoded, a file truncated
+  before the end of the first frame raises an exception }
+procedure TestTruncated;
+var
+  anim: TBGRAAnimatedGif;
+  stream, part: TMemoryStream;
+  reader: TBGRAReaderJxl;
+  full, frames: TJxlFrameArray;
+  cut, step, partialCut: Int64;
+  i: integer;
+  raised: boolean;
+
+  procedure FreeFrameArray(var AFrames: TJxlFrameArray);
+  var
+    j: integer;
+  begin
+    for j := 0 to high(AFrames) do FreeAndNil(AFrames[j].Image);
+    AFrames := nil;
+  end;
+
+begin
+  anim := MakeAnimation;
+  stream := TMemoryStream.Create;
+  reader := TBGRAReaderJxl.Create;
+  full := nil;
+  frames := nil;
+  try
+    anim.SaveToStream(stream, ifJxl);
+    stream.Position := 0;
+    full := reader.ReadFrames(stream);
+    Require(length(full) = anim.Count, 'Frame count of full animation');
+
+    partialCut := 0;
+    step := Max(1, stream.Size div 200);
+    cut := stream.Size - 1;
+    while cut > 0 do
+    begin
+      part := TMemoryStream.Create;
+      try
+        part.Write(stream.Memory^, cut);
+        part.Position := 0;
+        raised := false;
+        try
+          frames := reader.ReadFrames(part);
+        except
+          on Exception do raised := true;
+        end;
+        if not raised then
+        begin
+          Require(length(frames) < length(full),
+            'All frames read from data truncated at ' + IntToStr(cut));
+          for i := 0 to high(frames) do
+          begin
+            Require(MaxDiff(frames[i].Image, full[i].Image) = 0,
+              'Frame ' + IntToStr(i) + ' differs when truncated at ' + IntToStr(cut));
+            Require(frames[i].DelayMs = full[i].DelayMs,
+              'Delay of frame ' + IntToStr(i) + ' differs when truncated at ' + IntToStr(cut));
+          end;
+          if (partialCut = 0) and (length(frames) > 0) then partialCut := cut;
+          FreeFrameArray(frames);
+        end;
+      finally
+        part.Free;
+      end;
+      dec(cut, step);
+    end;
+    Require(partialCut > 0, 'No frame kept from truncated animation');
+
+    // truncated within the first frame
+    part := TMemoryStream.Create;
+    try
+      part.Write(stream.Memory^, 20);
+      part.Position := 0;
+      raised := false;
+      try
+        frames := reader.ReadFrames(part);
+      except
+        on Exception do raised := true;
+      end;
+      FreeFrameArray(frames);
+      Require(raised, 'Truncated first frame accepted');
+    finally
+      part.Free;
+    end;
+
+    // truncated animation in TBGRAAnimatedGif
+    part := TMemoryStream.Create;
+    try
+      part.Write(stream.Memory^, partialCut);
+      part.Position := 0;
+      FreeAndNil(anim);
+      anim := TBGRAAnimatedGif.Create(part);
+      Require((anim.Count > 0) and (anim.Count < length(full)),
+        'Truncated animation in TBGRAAnimatedGif: ' + IntToStr(anim.Count) + ' frames');
+    finally
+      part.Free;
+    end;
+  finally
+    FreeFrameArray(full);
+    FreeFrameArray(frames);
+    reader.Free;
+    stream.Free;
+    anim.Free;
+  end;
+  WriteLn('PASS: truncated data');
 end;
 
 procedure TestErrors;
@@ -658,6 +803,7 @@ begin
       TestShortReadsAndLargeLoopCount;
       TestAnimation;
       TestStaticAsAnimation;
+      TestTruncated;
       TestErrors;
     finally
       LibJxlUnload;

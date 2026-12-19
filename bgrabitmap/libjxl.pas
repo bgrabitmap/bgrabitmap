@@ -345,8 +345,10 @@ end;
 { Returns the list of library names to try for the given base name
   (for example 'jxl' or 'jxl_threads') }
 function CandidateNames(const ABase: string): TStringArray;
+{$IF not defined(WINDOWS) and not defined(DARWIN)}
 var
   minor: integer;
+{$ENDIF}
 begin
   result := nil;
   {$IF defined(WINDOWS)}
@@ -372,53 +374,50 @@ begin
   result := DynLibs.GetProcedureAddress(AHandle, PChar(AName));
 end;
 
-procedure ClearPointers;
+procedure LoadCoreFunctions(AHandle: TLibHandle);
 begin
-  JxlDecoderVersion := nil;
-  JxlSignatureCheck := nil;
-  JxlDecoderCreate := nil;
-  JxlDecoderReset := nil;
-  JxlDecoderDestroy := nil;
-  JxlDecoderSetParallelRunner := nil;
-  JxlDecoderSubscribeEvents := nil;
-  JxlDecoderSetKeepOrientation := nil;
-  JxlDecoderSetUnpremultiplyAlpha := nil;
-  JxlDecoderSetCoalescing := nil;
-  JxlDecoderProcessInput := nil;
-  JxlDecoderSetInput := nil;
-  JxlDecoderReleaseInput := nil;
-  JxlDecoderCloseInput := nil;
-  JxlDecoderGetBasicInfo := nil;
-  JxlDecoderSetPreferredColorProfile := nil;
-  JxlDecoderGetFrameHeader := nil;
-  JxlDecoderImageOutBufferSize := nil;
-  JxlDecoderSetImageOutBuffer := nil;
-  JxlEncoderVersion := nil;
-  JxlEncoderCreate := nil;
-  JxlEncoderReset := nil;
-  JxlEncoderDestroy := nil;
-  JxlEncoderSetParallelRunner := nil;
-  JxlEncoderGetError := nil;
-  JxlEncoderProcessOutput := nil;
-  JxlEncoderSetFrameHeader := nil;
-  JxlEncoderAddImageFrame := nil;
-  JxlEncoderCloseFrames := nil;
-  JxlEncoderCloseInput := nil;
-  JxlEncoderSetColorEncoding := nil;
-  JxlEncoderInitBasicInfo := nil;
-  JxlEncoderInitFrameHeader := nil;
-  JxlEncoderSetBasicInfo := nil;
-  JxlEncoderFrameSettingsSetOption := nil;
-  JxlEncoderUseContainer := nil;
-  JxlEncoderSetFrameLossless := nil;
-  JxlEncoderSetFrameDistance := nil;
-  JxlEncoderDistanceFromQuality := nil;
-  JxlEncoderFrameSettingsCreate := nil;
-  JxlColorEncodingSetToSRGB := nil;
-  JxlThreadParallelRunner := nil;
-  JxlThreadParallelRunnerCreate := nil;
-  JxlThreadParallelRunnerDestroy := nil;
-  JxlThreadParallelRunnerDefaultNumWorkerThreads := nil;
+  Pointer(JxlDecoderVersion) := GetProc(AHandle, 'JxlDecoderVersion');
+  Pointer(JxlSignatureCheck) := GetProc(AHandle, 'JxlSignatureCheck');
+  Pointer(JxlDecoderCreate) := GetProc(AHandle, 'JxlDecoderCreate');
+  Pointer(JxlDecoderReset) := GetProc(AHandle, 'JxlDecoderReset');
+  Pointer(JxlDecoderDestroy) := GetProc(AHandle, 'JxlDecoderDestroy');
+  Pointer(JxlDecoderSetParallelRunner) := GetProc(AHandle, 'JxlDecoderSetParallelRunner');
+  Pointer(JxlDecoderSubscribeEvents) := GetProc(AHandle, 'JxlDecoderSubscribeEvents');
+  Pointer(JxlDecoderSetKeepOrientation) := GetProc(AHandle, 'JxlDecoderSetKeepOrientation');
+  Pointer(JxlDecoderSetUnpremultiplyAlpha) := GetProc(AHandle, 'JxlDecoderSetUnpremultiplyAlpha');
+  Pointer(JxlDecoderSetCoalescing) := GetProc(AHandle, 'JxlDecoderSetCoalescing');
+  Pointer(JxlDecoderProcessInput) := GetProc(AHandle, 'JxlDecoderProcessInput');
+  Pointer(JxlDecoderSetInput) := GetProc(AHandle, 'JxlDecoderSetInput');
+  Pointer(JxlDecoderReleaseInput) := GetProc(AHandle, 'JxlDecoderReleaseInput');
+  Pointer(JxlDecoderCloseInput) := GetProc(AHandle, 'JxlDecoderCloseInput');
+  Pointer(JxlDecoderGetBasicInfo) := GetProc(AHandle, 'JxlDecoderGetBasicInfo');
+  Pointer(JxlDecoderSetPreferredColorProfile) := GetProc(AHandle, 'JxlDecoderSetPreferredColorProfile');
+  Pointer(JxlDecoderGetFrameHeader) := GetProc(AHandle, 'JxlDecoderGetFrameHeader');
+  Pointer(JxlDecoderImageOutBufferSize) := GetProc(AHandle, 'JxlDecoderImageOutBufferSize');
+  Pointer(JxlDecoderSetImageOutBuffer) := GetProc(AHandle, 'JxlDecoderSetImageOutBuffer');
+
+  Pointer(JxlEncoderVersion) := GetProc(AHandle, 'JxlEncoderVersion');
+  Pointer(JxlEncoderCreate) := GetProc(AHandle, 'JxlEncoderCreate');
+  Pointer(JxlEncoderReset) := GetProc(AHandle, 'JxlEncoderReset');
+  Pointer(JxlEncoderDestroy) := GetProc(AHandle, 'JxlEncoderDestroy');
+  Pointer(JxlEncoderSetParallelRunner) := GetProc(AHandle, 'JxlEncoderSetParallelRunner');
+  Pointer(JxlEncoderGetError) := GetProc(AHandle, 'JxlEncoderGetError');
+  Pointer(JxlEncoderProcessOutput) := GetProc(AHandle, 'JxlEncoderProcessOutput');
+  Pointer(JxlEncoderSetFrameHeader) := GetProc(AHandle, 'JxlEncoderSetFrameHeader');
+  Pointer(JxlEncoderAddImageFrame) := GetProc(AHandle, 'JxlEncoderAddImageFrame');
+  Pointer(JxlEncoderCloseFrames) := GetProc(AHandle, 'JxlEncoderCloseFrames');
+  Pointer(JxlEncoderCloseInput) := GetProc(AHandle, 'JxlEncoderCloseInput');
+  Pointer(JxlEncoderSetColorEncoding) := GetProc(AHandle, 'JxlEncoderSetColorEncoding');
+  Pointer(JxlEncoderInitBasicInfo) := GetProc(AHandle, 'JxlEncoderInitBasicInfo');
+  Pointer(JxlEncoderInitFrameHeader) := GetProc(AHandle, 'JxlEncoderInitFrameHeader');
+  Pointer(JxlEncoderSetBasicInfo) := GetProc(AHandle, 'JxlEncoderSetBasicInfo');
+  Pointer(JxlEncoderFrameSettingsSetOption) := GetProc(AHandle, 'JxlEncoderFrameSettingsSetOption');
+  Pointer(JxlEncoderUseContainer) := GetProc(AHandle, 'JxlEncoderUseContainer');
+  Pointer(JxlEncoderSetFrameLossless) := GetProc(AHandle, 'JxlEncoderSetFrameLossless');
+  Pointer(JxlEncoderSetFrameDistance) := GetProc(AHandle, 'JxlEncoderSetFrameDistance');
+  Pointer(JxlEncoderDistanceFromQuality) := GetProc(AHandle, 'JxlEncoderDistanceFromQuality');
+  Pointer(JxlEncoderFrameSettingsCreate) := GetProc(AHandle, 'JxlEncoderFrameSettingsCreate');
+  Pointer(JxlColorEncodingSetToSRGB) := GetProc(AHandle, 'JxlColorEncodingSetToSRGB');
 end;
 
 procedure LoadThreadFunctions(AHandle: TLibHandle);
@@ -503,7 +502,8 @@ begin
     DynLibs.UnloadLibrary(LibJxlHandle);
     LibJxlHandle := dynlibs.NilHandle;
   end;
-  ClearPointers;
+  LoadCoreFunctions(dynlibs.NilHandle);
+  LoadThreadFunctions(dynlibs.NilHandle);
 end;
 
 function InternalLoad(const libfilename: string): boolean;
@@ -532,48 +532,7 @@ begin
   end;
   if LibJxlHandle = dynlibs.NilHandle then exit(false);
 
-  Pointer(JxlDecoderVersion) := GetProc(LibJxlHandle, 'JxlDecoderVersion');
-  Pointer(JxlSignatureCheck) := GetProc(LibJxlHandle, 'JxlSignatureCheck');
-  Pointer(JxlDecoderCreate) := GetProc(LibJxlHandle, 'JxlDecoderCreate');
-  Pointer(JxlDecoderReset) := GetProc(LibJxlHandle, 'JxlDecoderReset');
-  Pointer(JxlDecoderDestroy) := GetProc(LibJxlHandle, 'JxlDecoderDestroy');
-  Pointer(JxlDecoderSetParallelRunner) := GetProc(LibJxlHandle, 'JxlDecoderSetParallelRunner');
-  Pointer(JxlDecoderSubscribeEvents) := GetProc(LibJxlHandle, 'JxlDecoderSubscribeEvents');
-  Pointer(JxlDecoderSetKeepOrientation) := GetProc(LibJxlHandle, 'JxlDecoderSetKeepOrientation');
-  Pointer(JxlDecoderSetUnpremultiplyAlpha) := GetProc(LibJxlHandle, 'JxlDecoderSetUnpremultiplyAlpha');
-  Pointer(JxlDecoderSetCoalescing) := GetProc(LibJxlHandle, 'JxlDecoderSetCoalescing');
-  Pointer(JxlDecoderProcessInput) := GetProc(LibJxlHandle, 'JxlDecoderProcessInput');
-  Pointer(JxlDecoderSetInput) := GetProc(LibJxlHandle, 'JxlDecoderSetInput');
-  Pointer(JxlDecoderReleaseInput) := GetProc(LibJxlHandle, 'JxlDecoderReleaseInput');
-  Pointer(JxlDecoderCloseInput) := GetProc(LibJxlHandle, 'JxlDecoderCloseInput');
-  Pointer(JxlDecoderGetBasicInfo) := GetProc(LibJxlHandle, 'JxlDecoderGetBasicInfo');
-  Pointer(JxlDecoderSetPreferredColorProfile) := GetProc(LibJxlHandle, 'JxlDecoderSetPreferredColorProfile');
-  Pointer(JxlDecoderGetFrameHeader) := GetProc(LibJxlHandle, 'JxlDecoderGetFrameHeader');
-  Pointer(JxlDecoderImageOutBufferSize) := GetProc(LibJxlHandle, 'JxlDecoderImageOutBufferSize');
-  Pointer(JxlDecoderSetImageOutBuffer) := GetProc(LibJxlHandle, 'JxlDecoderSetImageOutBuffer');
-
-  Pointer(JxlEncoderVersion) := GetProc(LibJxlHandle, 'JxlEncoderVersion');
-  Pointer(JxlEncoderCreate) := GetProc(LibJxlHandle, 'JxlEncoderCreate');
-  Pointer(JxlEncoderReset) := GetProc(LibJxlHandle, 'JxlEncoderReset');
-  Pointer(JxlEncoderDestroy) := GetProc(LibJxlHandle, 'JxlEncoderDestroy');
-  Pointer(JxlEncoderSetParallelRunner) := GetProc(LibJxlHandle, 'JxlEncoderSetParallelRunner');
-  Pointer(JxlEncoderGetError) := GetProc(LibJxlHandle, 'JxlEncoderGetError');
-  Pointer(JxlEncoderProcessOutput) := GetProc(LibJxlHandle, 'JxlEncoderProcessOutput');
-  Pointer(JxlEncoderSetFrameHeader) := GetProc(LibJxlHandle, 'JxlEncoderSetFrameHeader');
-  Pointer(JxlEncoderAddImageFrame) := GetProc(LibJxlHandle, 'JxlEncoderAddImageFrame');
-  Pointer(JxlEncoderCloseFrames) := GetProc(LibJxlHandle, 'JxlEncoderCloseFrames');
-  Pointer(JxlEncoderCloseInput) := GetProc(LibJxlHandle, 'JxlEncoderCloseInput');
-  Pointer(JxlEncoderSetColorEncoding) := GetProc(LibJxlHandle, 'JxlEncoderSetColorEncoding');
-  Pointer(JxlEncoderInitBasicInfo) := GetProc(LibJxlHandle, 'JxlEncoderInitBasicInfo');
-  Pointer(JxlEncoderInitFrameHeader) := GetProc(LibJxlHandle, 'JxlEncoderInitFrameHeader');
-  Pointer(JxlEncoderSetBasicInfo) := GetProc(LibJxlHandle, 'JxlEncoderSetBasicInfo');
-  Pointer(JxlEncoderFrameSettingsSetOption) := GetProc(LibJxlHandle, 'JxlEncoderFrameSettingsSetOption');
-  Pointer(JxlEncoderUseContainer) := GetProc(LibJxlHandle, 'JxlEncoderUseContainer');
-  Pointer(JxlEncoderSetFrameLossless) := GetProc(LibJxlHandle, 'JxlEncoderSetFrameLossless');
-  Pointer(JxlEncoderSetFrameDistance) := GetProc(LibJxlHandle, 'JxlEncoderSetFrameDistance');
-  Pointer(JxlEncoderDistanceFromQuality) := GetProc(LibJxlHandle, 'JxlEncoderDistanceFromQuality');
-  Pointer(JxlEncoderFrameSettingsCreate) := GetProc(LibJxlHandle, 'JxlEncoderFrameSettingsCreate');
-  Pointer(JxlColorEncodingSetToSRGB) := GetProc(LibJxlHandle, 'JxlColorEncodingSetToSRGB');
+  LoadCoreFunctions(LibJxlHandle);
 
   if not RequiredFunctionsAssigned or (JxlDecoderVersion() < LibJxlMinimumVersion) then
   begin

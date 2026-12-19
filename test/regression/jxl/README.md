@@ -17,7 +17,10 @@ checks:
   with frames smaller than the canvas, all dispose modes (`dmKeep`, `dmRestore`,
   `dmEraseArea`, `dmErase`) and draw modes, plus delays, loop count, maximum
   frame count, lossy writer options and `SaveToFile` by extension;
-- first frame loaded as a static image, static image loaded as animation;
+- first frame loaded as a static image, static image loaded as animation and
+  saved back as a still image (single frame);
+- truncated animation: the frames fully decoded are kept (identical to the
+  complete file), data truncated within the first frame raises an exception;
 - streams returning short reads, and saturation of large finite loop counts
   at the `Word` limit in `TBGRAAnimatedGif`;
 - invalid options (including effort outside the portable range 1–9), invalid

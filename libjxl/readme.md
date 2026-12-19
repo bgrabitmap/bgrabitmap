@@ -35,6 +35,12 @@ in the folder of the executable and then in the system search path:
 You can also set `LibJxlFilename` (unit `libjxl`) before loading any JPEG XL
 image to specify another name or path.
 
+## ⚠️ Color space
+
+Lossy images are converted to sRGB when read. Lossless images are read in their
+original color space without conversion: an image with another profile
+(Display P3, ICC profile, HDR) is not displayed with the right colors.
+
 ## Upstream notices
 
 - libjxl: [LICENSE](LICENSE.libjxl.txt), [PATENTS](PATENTS.libjxl.txt)

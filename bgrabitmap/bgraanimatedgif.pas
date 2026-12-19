@@ -134,7 +134,7 @@ type
 
     {** Save to a stream using JPEG XL format. Frames are composed on the whole
         canvas. Compression options can be specified with _AWriter_ (by default
-        lossless) }
+        lossless). With a single frame, a still image is written }
     procedure SaveToStreamAsJxl(Stream: TStream; AWriter: TBGRAWriterJxl = nil); virtual;
 
     constructor Create(filenameUTF8: string); overload;
@@ -181,7 +181,8 @@ type
         When PNG has a palette, it applies to all frames, whereas for GIF, there can be a palette for each frame.
 
         JPEG XL format stores full frames, so all dispose modes and draw modes are supported.
-        It is saved as lossless, use SaveToStreamAsJxl to specify compression options. }
+        It is saved as lossless, use SaveToStreamAsJxl to specify compression options.
+        With a single frame, it is saved as a still image. }
     procedure SaveToStream(Stream: TStream; AFormat: TBGRAImageFormat); overload;
     procedure LoadFromFile(const AFilenameUTF8: string); override;
     procedure SaveToFile(const AFilenameUTF8: string); override;
@@ -1327,6 +1328,13 @@ begin
   if Assigned(AWriter) then writer := AWriter
     else writer := TBGRAWriterJxl.Create;
   try
+    // a single frame is saved as a still image (no animation header, no loop)
+    if Count = 1 then
+    begin
+      GetComposedFrame(0, image, delayMs);
+      writer.ImageWrite(Stream, image);
+      exit;
+    end;
     // check if transparency will be used
     hasAlpha := false;
     for i := 0 to Count-1 do

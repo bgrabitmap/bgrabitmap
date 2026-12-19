@@ -2,7 +2,12 @@
 
 { Provides a reader for JPEG XL format using libjxl. Static images
   are read with the standard reader interface and animations can be read
-  frame by frame with ReadFrames (see also BGRAAnimatedGif). }
+  frame by frame with ReadFrames (see also BGRAAnimatedGif).
+
+  Color space: lossy images (XYB-encoded) are converted to sRGB by the decoder.
+  Lossless images are returned in their original color space without
+  conversion, so an image with another profile (Display P3, ICC profile, HDR)
+  is not displayed with the right colors. }
 unit BGRAReadJxl;
 
 {$mode objfpc}{$H+}
@@ -104,6 +109,7 @@ var
   pixelFormat: JxlPixelFormat;
   bufferSize: SizeUInt;
   frameCount, delayMs: integer;
+  delayFloat: double;
   target: TBGRACustomBitmap;
   oldMask: TFPUExceptionMask;
 
@@ -172,7 +178,9 @@ begin
       JxlDecoderSetCoalescing(dec, JXL_TRUE);
       if JxlDecoderSetInput(dec, @data[0], length(data)) <> JXL_DEC_SUCCESS then
         raise exception.Create('Cannot set JPEG XL decoder input');
-      JxlDecoderCloseInput(dec);
+      // the input is not closed: when the data is truncated, the decoder then
+      // returns JXL_DEC_NEED_MORE_INPUT instead of JXL_DEC_ERROR, so that the
+      // frames already decoded can be kept
 
       repeat
         status := JxlDecoderProcessInput(dec);
@@ -201,8 +209,13 @@ begin
               if JxlDecoderGetFrameHeader(dec, @frameHeader) <> JXL_DEC_SUCCESS then
                 raise exception.Create('Cannot read JPEG XL frame header');
               if FAnimated and (info.animation.tps_numerator <> 0) then
-                delayMs := round(frameHeader.duration * 1000 *
-                  int64(info.animation.tps_denominator) / info.animation.tps_numerator)
+              begin
+                // computed as a float and limited, a very long duration cannot overflow
+                delayFloat := frameHeader.duration * 1000.0 *
+                  info.animation.tps_denominator / info.animation.tps_numerator;
+                if delayFloat >= MaxInt then delayMs := MaxInt
+                else delayMs := round(delayFloat);
+              end
               else
                 delayMs := 0;
             end;
@@ -251,12 +264,13 @@ begin
         raise exception.Create('No frame found in JPEG XL data');
       SetLength(result, frameCount);
     except
-      if Assigned(target) and (target <> AFirstTarget) then target.Free;
       FreeFrames;
       raise;
     end;
   finally
     if dec <> nil then JxlDecoderDestroy(dec);
+    // An incomplete frame has not been transferred to the result array.
+    if target <> AFirstTarget then target.Free;
     if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
     SetExceptionMask(oldMask);
   end;
@@ -296,12 +310,18 @@ function TBGRAReaderJxl.InternalCheck(Str: TStream): boolean;
 var
   oldPos: Int64;
   buffer: array[0..11] of byte;
-  bytesRead: integer;
+  total, bytesRead: integer;
 begin
   oldPos := Str.Position;
   try
-    bytesRead := Str.Read({%H-}buffer, sizeof(buffer));
-    result := IsJxlSignature(buffer, bytesRead);
+    total := 0;
+    while total < sizeof(buffer) do
+    begin
+      bytesRead := Str.Read({%H-}buffer[total], sizeof(buffer) - total);
+      if bytesRead <= 0 then break;
+      inc(total, bytesRead);
+    end;
+    result := IsJxlSignature(buffer, total);
   finally
     Str.Position := oldPos;
   end;
