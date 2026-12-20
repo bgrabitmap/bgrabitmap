@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <General>
+      <Flags><MainUnitHasCreateFormStatements Value="False"/></Flags>
+      <SessionStorage Value="InProjectDir"/>
+      <UseAppBundle Value="False"/>
+    </General>
+    <Units><Unit><Filename Value="test_tiffjpeg_generic.lpr"/><IsPartOfProject Value="True"/></Unit></Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target><Filename Value="test_tiffjpeg_generic"/></Target>
+    <SearchPaths>
+      <OtherUnitFiles Value="../../../bgrabitmap"/>
+      <UnitOutputDirectory Value="lib/generic/$(TargetCPU)-$(TargetOS)"/>
+    </SearchPaths>
+    <Other><CustomOptions Value="-dBGRABITMAP_CORE -dBGRABITMAP_EXTENDED_COLORSPACE"/></Other>
+  </CompilerOptions>
+</CONFIG>
