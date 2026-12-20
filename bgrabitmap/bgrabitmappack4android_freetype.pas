@@ -24,7 +24,8 @@ uses
   BGRANoGUIBitmap, BGRASceneTypes, BGRARenderer3D, BGRAWriteBmpMioMap, 
   BGRASpriteGL, BGRAOpenGLType, BGRACanvasGL, BGRAPhoxo, BGRAFilterScanner, 
   BGRAFilterType, BGRAFilterBlur, BGRAMultiFileType, BGRAWinResource, 
-  BGRAUnicode, BGRAClasses, BGRAFreeType;
+  BGRAUnicode, BGRAClasses, BGRAFreeType,
+  libjxl, BGRAReadJxl, BGRAWriteJxl;
 
 implementation
 

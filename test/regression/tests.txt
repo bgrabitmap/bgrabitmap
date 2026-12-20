@@ -14,6 +14,7 @@ tiffjpeg/test_tiffjpeg.lpr|nogui
 tiffjpeg/test_tiffjpeg_generic.lpr|nogui
 svguse/test_svguse.lpr|core
 webploader/test_webploader.lpr|webp
+jxl/test_jxl.lpr|jxl
 coretext/check_mask_clip.lpr|nogui
 coretext/check_coretext.lpr|cocoa
 coretext/check_layout.lpr|cocoa

@@ -137,7 +137,10 @@ type
     {** Lossless or lossy compression using V8 algorithm (need libwebp library) }
     ifWebP,
     {** Lossless or lossy compression using Avif algorithm (need libavif library) }
-    ifAvif
+    ifAvif,
+    {** JPEG XL format, lossless or lossy compression (need libjxl library).
+        Can be animated (see BGRAAnimatedGif) }
+    ifJxl
     );
 
   {* Physical units as defined by CSS }
@@ -1497,6 +1500,11 @@ var
         end;
     end;
 
+    // JPEG XL bare codestream or container
+    if (magic[0] = $ff) and (magic[1] = $0a) then inc(scores[ifJxl], 2) else
+    if (magic[0] = $00) and (magic[1] = $00) and (magic[2] = $00) and (magic[3] = $0c) and
+      (copy(magicAsText,5,4) = 'JXL ') then inc(scores[ifJxl], 2);
+
     AStream.Position := streamStartPos;
   end;
 
@@ -1559,7 +1567,8 @@ begin
   if (ext = '.svg') then result := ifSvg else
   if (ext = '.pbm') or (ext = '.pgm') or (ext = '.ppm') then result := ifPortableAnyMap else
   if (ext = '.webp') then result := ifWebP else
-  if (ext = '.avif') then result := ifAvif;
+  if (ext = '.avif') then result := ifAvif else
+  if (ext = '.jxl') then result := ifJxl;
 
 end;
 
@@ -1621,6 +1630,7 @@ begin
     ifPortableAnyMap: result := 'ppm';
     ifWebP: result := 'webp';
     ifAvif: result := 'avif';
+    ifJxl: result := 'jxl';
     else result := '?';
   end;
 end;
