@@ -57,7 +57,8 @@ type
 
 implementation
 
-uses Math;
+uses Math,
+  BGRABitmap; // Initializes BGRABitmapFactory for standalone FPImage use.
 
 { Same mapping as JxlEncoderDistanceFromQuality (libjxl 0.9+) }
 function DistanceFromQuality(AQuality: single): single;

@@ -55,7 +55,8 @@ function IsJxlSignature(const ABuffer; ACount: integer): boolean;
 
 implementation
 
-uses Classes, Math, libjxl;
+uses Classes, Math, libjxl,
+  BGRABitmap; // Initializes BGRABitmapFactory for standalone FPImage use.
 
 function IsJxlSignature(const ABuffer; ACount: integer): boolean;
 const
