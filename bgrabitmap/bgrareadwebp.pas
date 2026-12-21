@@ -29,7 +29,8 @@ type
 
 implementation
 
-uses libwebp, BGRABitmapTypes;
+uses libwebp, BGRABitmapTypes,
+  BGRABitmap; // Ensures BGRABitmapFactory is initialized.
 
 var
   MyLibWebPLoaded: boolean;
