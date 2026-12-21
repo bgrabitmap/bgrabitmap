@@ -146,16 +146,26 @@ end;
 
 function TFPReaderOpenRaster.InternalCheck(Stream: TStream): boolean;
 var magic: packed array[0..3] of byte;
-  OldPos,BytesRead: Int64;
+  streamStartPos: Int64;
+  BytesRead, n: integer;
   doc : TBGRAOpenRasterDocument;
 begin
   Result:=false;
   if Stream=nil then exit;
-  oldPos := stream.Position;
-  {$PUSH}{$HINTS OFF}
-  BytesRead := Stream.Read({%H-}magic,sizeof(magic));
-  {$POP}
-  stream.Position:= OldPos;
+  streamStartPos := Stream.Position;
+  // a short read does not necessarily mean the end of the stream
+  BytesRead := 0;
+  try
+    repeat
+      {$PUSH}{$HINTS OFF}
+      n := Stream.Read({%H-}magic[BytesRead],sizeof(magic)-BytesRead);
+      {$POP}
+      if n <= 0 then break;
+      inc(BytesRead, n);
+    until BytesRead = sizeof(magic);
+  finally
+    Stream.Position := streamStartPos;
+  end;
   if BytesRead<>sizeof(magic) then exit;
   if (magic[0] = $50) and (magic[1] = $4b) and (magic[2] = $03) and (magic[3] = $04) then
   begin
