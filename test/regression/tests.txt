@@ -9,11 +9,15 @@ pathstream/test_pathstream.lpr|core
 png/test_apng.lpr|core
 pointoperators/test_pointoperators.lpr|core
 streamsave/test_streamsave.lpr|core
+detectformat/test_detectformat.lpr|core
+orashortread/test_orashortread.lpr|core
 # Project enables extended colorspaces required by the TIFF reader, without LCL.
 tiffjpeg/test_tiffjpeg.lpr|nogui
 tiffjpeg/test_tiffjpeg_generic.lpr|nogui
 svguse/test_svguse.lpr|core
 webploader/test_webploader.lpr|webp
+webpfactory/test_webpfactory.lpr|webp
+webpfactory/test_webpwritefactory.lpr|webp
 jxl/test_jxl.lpr|jxl
 coretext/check_mask_clip.lpr|nogui
 coretext/check_coretext.lpr|cocoa
