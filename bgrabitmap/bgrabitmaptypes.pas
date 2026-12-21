@@ -1304,6 +1304,7 @@ var
   scores: array[TBGRAImageFormat] of integer;
   imageFormat,bestImageFormat: TBGRAImageFormat;
   bestScore: integer;
+  streamStartPos: Int64;
 
   procedure DetectFromStream;
   var
@@ -1311,8 +1312,26 @@ var
     {%H-}dwords: packed array[0..9] of LongWord;
     magicAsText, moreMagic: string;
 
-    streamStartPos, maxFileSize: Int64;
+    maxFileSize: Int64;
     expectedFileSize: LongWord;
+
+    { Accumulates short reads until ACount bytes are available.
+      Returns False if Read stops providing data before the buffer is full. }
+    function ReadFully(out ABuffer; ACount: integer): boolean;
+    var
+      p: PByte;
+      bytesRead: integer;
+    begin
+      p := @ABuffer;
+      while ACount > 0 do
+      begin
+        bytesRead := AStream.Read(p^, ACount);
+        if bytesRead <= 0 then exit(false);
+        inc(p, bytesRead);
+        dec(ACount, bytesRead);
+      end;
+      result := true;
+    end;
 
     procedure DetectTarga;
     var
@@ -1326,7 +1345,7 @@ var
           (magic[7] in [16,24,32]) then //check palette bit count
         begin
           AStream.Position:= streamStartPos+16;
-          if AStream.Read({%H-}targaPixelFormat,2) = 2 then
+          if ReadFully({%H-}targaPixelFormat,2) then
           begin
             if (targaPixelFormat.pixelDepth in [8,16,24,32]) and
               (targaPixelFormat.imgDescriptor and 15 < targaPixelFormat.pixelDepth) then
@@ -1344,7 +1363,7 @@ var
       if (copy(magicAsText,1,8) = 'LazPaint') then //with header
       begin
         AStream.Position:= streamStartPos+8;
-        if AStream.Read(dwords,10*4) = 10*4 then
+        if ReadFully(dwords,10*4) then
         begin
           for i := 0 to 6 do dwords[i] := LEtoN(dwords[i]);
           if (dwords[0] = 0) and (dwords[1] <= maxFileSize) and (dwords[5] <= maxFileSize) and
@@ -1358,15 +1377,15 @@ var
         w := magic[0] + (magic[1] shl 8);
         h := magic[4] + (magic[5] shl 8);
         AStream.Position:= streamStartPos+8;
-        if AStream.Read(dwords,4) = 4 then
+        if ReadFully(dwords,4) then
         begin
           dwords[0] := LEtoN(dwords[0]);
           if (dwords[0] > 0) and (dwords[0] < 65536) then
           begin
-            if 12+dwords[0] < expectedFileSize then
+            if 12+dwords[0]+6*4 <= maxFileSize then
             begin
               AStream.Position:= streamStartPos+12+dwords[0];
-              if AStream.Read(dwords,6*4) = 6*4 then
+              if ReadFully(dwords,6*4) then
               begin
                 for i := 0 to 5 do dwords[i] := LEtoN(dwords[i]);
                 if (dwords[0] <= w) and (dwords[1] <= h) and
@@ -1385,10 +1404,9 @@ var
     fillchar({%H-}magic, sizeof(magic), 0);
     fillchar({%H-}dwords, sizeof(dwords), 0);
 
-    streamStartPos:= AStream.Position;
     maxFileSize:= AStream.Size - streamStartPos;
     if maxFileSize < 8 then exit;
-    if AStream.Read(magic,sizeof(magic)) <> sizeof(magic) then
+    if not ReadFully(magic,sizeof(magic)) then
     begin
       fillchar(scores,sizeof(scores),0);
       exit;
@@ -1481,7 +1499,7 @@ var
     begin
       AStream.Position:= streamStartPos+8;
       setlength(moreMagic, 4);
-      if (AStream.Read(moreMagic[1],4) = 4)
+      if ReadFully(moreMagic[1],4)
        and (moreMagic = 'WEBP') then
         inc(scores[ifWebP], 2);
     end;
@@ -1489,7 +1507,7 @@ var
     begin
       AStream.Position:= streamStartPos+8;
       setlength(moreMagic, 4);
-      if (AStream.Read(moreMagic[1],4) = 4) then
+      if ReadFully(moreMagic[1],4) then
       begin
         if CompareMem(@moreMagic[1], pansichar('avif'), 4) then
            inc(scores[ifAvif], 2)
@@ -1504,8 +1522,6 @@ var
     if (magic[0] = $ff) and (magic[1] = $0a) then inc(scores[ifJxl], 2) else
     if (magic[0] = $00) and (magic[1] = $00) and (magic[2] = $00) and (magic[3] = $0c) and
       (copy(magicAsText,5,4) = 'JXL ') then inc(scores[ifJxl], 2);
-
-    AStream.Position := streamStartPos;
   end;
 
 var
@@ -1523,7 +1539,16 @@ begin
   extFormat:= SuggestImageFormat(ASuggestedExtensionUTF8);
   if extFormat <> ifUnknown then inc(scores[extFormat]);
 
-  If AStream <> nil then DetectFromStream;
+  if AStream <> nil then
+  begin
+    streamStartPos := AStream.Position;
+    try
+      DetectFromStream;
+    finally
+      // restore position on any exit, including exceptions
+      AStream.Position := streamStartPos;
+    end;
+  end;
 
   bestScore := 0;
   bestImageFormat:= ifUnknown;
