@@ -41,7 +41,8 @@ type
 
 implementation
 
-uses BGRABitmapTypes;
+uses BGRABitmapTypes,
+  BGRABitmap; // Ensures BGRABitmapFactory is initialized.
 
 var
   MyLibWebPLoaded: boolean;
