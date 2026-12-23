@@ -4,7 +4,7 @@ List of directories:
 - dev: tools used to make BGRABitmap
 - doc: scripts to generate html documentation (uses [pasdoc](https://github.com/circular17/pasdoc) and [graphviz](https://graphviz.org/))
 - libjxl: contains the libjxl (JPEG XL) DLLs for Windows
-- libwebp: contains the Dll of LibWebP for Windows
+- libwebp: contains the libwebp DLLs for Windows
 - test: contains a series of test programs and examples on how to use BGRABitmap library
 - winmake: contains batch files for make under Windows
 
@@ -14,7 +14,7 @@ Files:
 - update_BGRABitmap.json: package information for OPM in Lazarus
 
 Useful binaries for Windows:
-- [WEBP Dlls](https://github.com/bgrabitmap/bgrabitmap/tree/master/libwebp)
+- [WebP DLLs](libwebp/)
 - [JPEG XL DLLs](libjxl/)
 - [AVIF Dlls](https://github.com/bgrabitmap/bgrabitmap/files/12566323/libavif_windows_dlls_ver_1_0_1-1.zip)
 
