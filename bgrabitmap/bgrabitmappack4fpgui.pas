@@ -24,7 +24,7 @@ uses
   BGRAWritePNG, BGRAGifFormat, BGRASceneTypes, BGRARenderer3D, 
   BGRAWriteBmpMioMap, BGRAPhoxo, BGRAFilterScanner, BGRAFilterType, 
   BGRAFilterBlur, BGRAMultiFileType, BGRAWinResource, BGRAUnicode, BGRAClasses,
-  libjxl, BGRAReadJxl, BGRAWriteJxl;
+  libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux, libwebpmux;
 
 implementation
 

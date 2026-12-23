@@ -134,7 +134,9 @@ type
     ifPortableAnyMap,
     {** Scalable Vector Graphic, vectorial, read-only as raster }
     ifSvg,
-    {** Lossless or lossy compression using V8 algorithm (need libwebp library) }
+    {** Lossless (VP8L) or lossy (VP8) compression (requires libwebp).
+        Can be animated (see BGRAAnimatedGif), which needs libwebpdemux library
+        to read and libwebpmux library to write }
     ifWebP,
     {** Lossless or lossy compression using Avif algorithm (need libavif library) }
     ifAvif,

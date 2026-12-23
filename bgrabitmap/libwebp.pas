@@ -226,6 +226,13 @@ type
     pad: array[0..0] of LongWord;
   end;
 
+  // Data buffer (mux_types.h), used by libwebpdemux and libwebpmux
+  PWebPData = ^WebPData;
+  WebPData = record
+    bytes: PByte;
+    size: SizeUInt;
+  end;
+
 
 (******************************************************************************
   decode.h

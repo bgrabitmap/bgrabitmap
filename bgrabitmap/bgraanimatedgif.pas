@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-linking-exception
-{ Classes to read and write animated GIF, animated PNG and animated JPEG XL files. }
+{ Classes to read and write animated GIF, animated PNG, animated JPEG XL and
+  animated WebP files. }
 unit BGRAAnimatedGif;
 
 {$mode objfpc}{$H+}
@@ -9,7 +10,7 @@ interface
 
 uses
   BGRAClasses, SysUtils, BGRAGraphics, FPImage, BGRABitmap, BGRABitmapTypes,
-  BGRAPalette, BGRAGifFormat, BGRAWriteJxl{$IFDEF BGRABITMAP_USE_LCL}, ExtCtrls{$ENDIF};
+  BGRAPalette, BGRAGifFormat, BGRAWriteJxl, BGRAWriteWebP{$IFDEF BGRABITMAP_USE_LCL}, ExtCtrls{$ENDIF};
 
 type
   TDisposeMode = BGRAGifFormat.TDisposeMode;
@@ -29,8 +30,9 @@ type
     'gbmUpdateBackgroundContinuously');
 
 type
-  {* Class to read/write animated GIF, supports animated PNG and animated JPEG XL
-     as well when specified }
+  {* Class to read/write animated GIF, supports animated PNG, animated JPEG XL
+     and animated WebP as well when specified. Animated WebP requires the
+     libwebpdemux library to read and libwebpmux to write }
   TBGRAAnimatedGif = class(TGraphic)
   private
     FAspectRatio: single;
@@ -113,6 +115,7 @@ type
     procedure LoadFromStreamAsGif(Stream: TStream; AMaxImageCount: integer);
     procedure LoadFromStreamAsPng(Stream: TStream; AMaxImageCount: integer);
     procedure LoadFromStreamAsJxl(Stream: TStream; AMaxImageCount: integer);
+    procedure LoadFromStreamAsWebP(Stream: TStream; AMaxImageCount: integer);
     procedure LoadFromStreamAsStatic(Stream: TStream);
 
     procedure CheckSavable(AFormat: TBGRAImageFormat);
@@ -136,6 +139,12 @@ type
         canvas. Compression options can be specified with _AWriter_ (by default
         lossless). With a single frame, a still image is written }
     procedure SaveToStreamAsJxl(Stream: TStream; AWriter: TBGRAWriterJxl = nil); virtual;
+    {** Save to a stream using WebP format. Frames are composed on the whole
+        canvas. Compression options can be specified with _AWriter_ (by default
+        lossless). With a single frame, a still image is written. Consecutive
+        identical frames may be merged by the encoder: if all frames are
+        identical, a still image is written, without duration nor loop count }
+    procedure SaveToStreamAsWebP(Stream: TStream; AWriter: TBGRAWriterWebP = nil); virtual;
 
     constructor Create(filenameUTF8: string); overload;
     constructor Create(stream: TStream); overload;
@@ -182,7 +191,10 @@ type
 
         JPEG XL format stores full frames, so all dispose modes and draw modes are supported.
         It is saved as lossless, use SaveToStreamAsJxl to specify compression options.
-        With a single frame, it is saved as a still image. }
+        With a single frame, it is saved as a still image.
+
+        WebP format is saved from full frames as well, as lossless, use SaveToStreamAsWebP
+        to specify compression options. With a single frame, it is saved as a still image. }
     procedure SaveToStream(Stream: TStream; AFormat: TBGRAImageFormat); overload;
     procedure LoadFromFile(const AFilenameUTF8: string); override;
     procedure SaveToFile(const AFilenameUTF8: string); override;
@@ -246,7 +258,7 @@ type
 implementation
 
 uses BGRABlend, BGRAUTF8,
-  BGRAReadPng, BGRAWritePng, BGRAPNGComn, BGRAReadJxl
+  BGRAReadPng, BGRAWritePng, BGRAPNGComn, BGRAReadJxl, BGRAReadWebP
   {$IFDEF BGRABITMAP_USE_LCL}, Graphics{$ENDIF};
 
 const
@@ -280,6 +292,7 @@ begin
     ifGif: SaveToStreamAsGif(Stream, AQuantizer, ADitheringAlgorithm);
     ifPng: SaveToStreamAsPng(Stream, AQuantizer, ADitheringAlgorithm);
     ifJxl: SaveToStreamAsJxl(Stream);
+    ifWebP: SaveToStreamAsWebP(Stream);
     else
       raise Exception.Create('Unhandled image format (' + SuggestImageExtension(AFormat) + ')');
   end;
@@ -883,6 +896,7 @@ begin
     ifGif: LoadFromStreamAsGif(Stream, AMaxImageCount);
     ifPng: LoadFromStreamAsPng(Stream, AMaxImageCount);
     ifJxl: LoadFromStreamAsJxl(Stream, AMaxImageCount);
+    ifWebP: LoadFromStreamAsWebP(Stream, AMaxImageCount);
     ifUnknown: raise Exception.Create('Unknown image format');
   else
     LoadFromStreamAsStatic(Stream);
@@ -913,6 +927,7 @@ begin
     ifGif: SaveToStream(Stream, BGRAColorQuantizerFactory, daFloydSteinberg, AFormat);
     ifPng: SaveToStreamAsPng(Stream);
     ifJxl: SaveToStreamAsJxl(Stream);
+    ifWebP: SaveToStreamAsWebP(Stream);
   else
     begin
       temp := TMemoryStream.Create;
@@ -1260,6 +1275,40 @@ begin
   end;
 end;
 
+procedure TBGRAAnimatedGif.LoadFromStreamAsWebP(Stream: TStream;
+  AMaxImageCount: integer);
+var
+  reader: TBGRAReaderWebP;
+  frames: TWebPFrameArray;
+  i: integer;
+begin
+  reader := TBGRAReaderWebP.Create;
+  frames := nil;
+  try
+    frames := reader.ReadFrames(Stream, AMaxImageCount);
+    Clear;
+    // LoopCount is a Word; keep large finite loop counts finite.
+    if reader.LoopCount > High(LoopCount) then LoopCount := High(LoopCount)
+    else if reader.Animated then LoopCount := reader.LoopCount
+    else
+      LoopCount := 0;
+    SetSize(reader.Width, reader.Height);
+    // frames are already composed on the whole canvas
+    for i := 0 to high(frames) do
+    begin
+      AddFrame(frames[i].Image, 0, 0, frames[i].DelayMs, dmKeep, false, dmSet, true);
+      frames[i].Image := nil;
+    end;
+    if not reader.Animated and (Count = 1) then
+      FrameDelayMs[0] := 100;
+    Changed(self);
+  finally
+    for i := 0 to high(frames) do
+      frames[i].Image.Free;
+    reader.Free;
+  end;
+end;
+
 procedure TBGRAAnimatedGif.GetComposedFrame(AIndex: integer; out
   AImage: TBGRACustomBitmap; out ADelayMs: integer);
 var
@@ -1348,6 +1397,31 @@ begin
     end;
     writer.AnimationWrite(Stream, Width, Height, Count, LoopCount,
       hasAlpha, @GetComposedFrame);
+  finally
+    FreeComposedFrames;
+    if writer <> AWriter then writer.Free;
+  end;
+end;
+
+procedure TBGRAAnimatedGif.SaveToStreamAsWebP(Stream: TStream;
+  AWriter: TBGRAWriterWebP);
+var
+  writer: TBGRAWriterWebP;
+  delayMs: integer;
+  image: TBGRACustomBitmap;
+begin
+  CheckSavable(ifWebP);
+  if Assigned(AWriter) then writer := AWriter
+    else writer := TBGRAWriterWebP.Create;
+  try
+    // a single frame is saved as a still image (no animation header, no loop)
+    if Count = 1 then
+    begin
+      GetComposedFrame(0, image, delayMs);
+      writer.ImageWrite(Stream, image);
+      exit;
+    end;
+    writer.AnimationWrite(Stream, Width, Height, Count, LoopCount, @GetComposedFrame);
   finally
     FreeComposedFrames;
     if writer <> AWriter then writer.Free;

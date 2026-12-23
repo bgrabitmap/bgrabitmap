@@ -16,10 +16,12 @@ Run from the repository root. `tests.txt` explicitly registers each source and
 its compilation mode:
 
 - `core`: FPC with `BGRABITMAP_CORE`, no LCL or display required.
-- `webp`: the same core compilation, with a libwebp runtime required. Linux CI
-  installs libwebp; on Windows the runner copies the bundled 32/64-bit DLL
-  beside the executable, retaining the normal automatic-loading test. macOS
-  needs an installed libwebp runtime in its standard library search path.
+- `webp`: the same core compilation, with a libwebp runtime required, including
+  libwebpdemux and libwebpmux for animations. Linux CI installs libwebp; on
+  Windows the runner copies the bundled 32/64-bit DLL, which contains the three
+  libraries, beside the executable, retaining the normal automatic-loading
+  test. macOS needs an installed libwebp runtime in its standard library search
+  path.
 - `jxl`: the same core compilation, with a libjxl runtime (0.7 or later)
   required. Linux CI installs libjxl; on Windows the runner copies the bundled
   32/64-bit DLL beside the executable. macOS needs an installed libjxl runtime
