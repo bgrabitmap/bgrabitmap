@@ -157,125 +157,131 @@ begin
   enc := nil;
   runner := nil;
   try
-    enc := JxlEncoderCreate(nil);
-    if enc = nil then raise exception.Create('Cannot create JPEG XL encoder');
-    if LibJxlThreadsAvailable and Assigned(JxlEncoderSetParallelRunner) then
-    begin
-      runner := JxlThreadParallelRunnerCreate(nil, JxlThreadParallelRunnerDefaultNumWorkerThreads());
-      if runner <> nil then
-        JxlEncoderSetParallelRunner(enc, JxlThreadParallelRunner, runner);
-    end;
+    try
+      enc := JxlEncoderCreate(nil);
+      if enc = nil then raise exception.Create('Cannot create JPEG XL encoder');
+      if LibJxlThreadsAvailable and Assigned(JxlEncoderSetParallelRunner) then
+      begin
+        runner := JxlThreadParallelRunnerCreate(nil, JxlThreadParallelRunnerDefaultNumWorkerThreads());
+        if runner <> nil then
+          JxlEncoderSetParallelRunner(enc, JxlThreadParallelRunner, runner);
+      end;
 
-    JxlEncoderInitBasicInfo(@info);
-    info.xsize := AWidth;
-    info.ysize := AHeight;
-    info.bits_per_sample := 8;
-    info.exponent_bits_per_sample := 0;
-    info.num_color_channels := 3;
-    if AHasAlpha then
-    begin
-      info.num_extra_channels := 1;
-      info.alpha_bits := 8;
-      info.alpha_exponent_bits := 0;
-    end else
-    begin
-      info.num_extra_channels := 0;
-      info.alpha_bits := 0;
-    end;
-    // lossless requires to keep the original color space
-    if GetEffectiveLossless then
-      info.uses_original_profile := JXL_TRUE
-    else
-      info.uses_original_profile := JXL_FALSE;
-    if AAnimated then
-    begin
-      info.have_animation := JXL_TRUE;
-      info.animation.tps_numerator := 1000; // ticks are milliseconds
-      info.animation.tps_denominator := 1;
-      info.animation.num_loops := max(ALoopCount, 0);
-      info.animation.have_timecodes := JXL_FALSE;
-    end;
-    if JxlEncoderSetBasicInfo(enc, @info) <> JXL_ENC_SUCCESS then
-      RaiseEncoderError('Cannot set JPEG XL header');
-
-    JxlColorEncodingSetToSRGB(@colorEncoding, JXL_FALSE);
-    if JxlEncoderSetColorEncoding(enc, @colorEncoding) <> JXL_ENC_SUCCESS then
-      RaiseEncoderError('Cannot set JPEG XL color encoding');
-
-    settings := JxlEncoderFrameSettingsCreate(enc, nil);
-    if settings = nil then RaiseEncoderError('Cannot create JPEG XL frame settings');
-    ConfigureFrameSettings(enc, settings);
-
-    if AHasAlpha then pixelFormat.num_channels := 4
-    else pixelFormat.num_channels := 3;
-    pixelFormat.data_type := JXL_TYPE_UINT8;
-    pixelFormat.endianness := JXL_NATIVE_ENDIAN;
-    pixelFormat.align := 0;
-    if SizeUInt(AWidth) > SizeUInt(High(SizeInt)) div pixelFormat.num_channels div SizeUInt(AHeight) then
-      raise ERangeError.Create('JPEG XL frame buffer too large');
-    SetLength({%H-}buffer, SizeInt(AWidth) * AHeight * SizeInt(pixelFormat.num_channels));
-
-    for i := 0 to AFrameCount-1 do
-    begin
-      AGetFrame(i, image, delayMs);
-      if (image = nil) or (image.Width <> AWidth) or (image.Height <> AHeight) then
-        raise exception.Create('Frames must have the size of the image');
-
+      JxlEncoderInitBasicInfo(@info);
+      info.xsize := AWidth;
+      info.ysize := AHeight;
+      info.bits_per_sample := 8;
+      info.exponent_bits_per_sample := 0;
+      info.num_color_channels := 3;
+      if AHasAlpha then
+      begin
+        info.num_extra_channels := 1;
+        info.alpha_bits := 8;
+        info.alpha_exponent_bits := 0;
+      end else
+      begin
+        info.num_extra_channels := 0;
+        info.alpha_bits := 0;
+      end;
+      // lossless requires to keep the original color space
+      if GetEffectiveLossless then
+        info.uses_original_profile := JXL_TRUE
+      else
+        info.uses_original_profile := JXL_FALSE;
       if AAnimated then
       begin
-        JxlEncoderInitFrameHeader(@frameHeader);
-        frameHeader.duration := max(delayMs, 0);
-        if JxlEncoderSetFrameHeader(settings, @frameHeader) <> JXL_ENC_SUCCESS then
-          RaiseEncoderError('Cannot set JPEG XL frame header');
+        info.have_animation := JXL_TRUE;
+        info.animation.tps_numerator := 1000; // ticks are milliseconds
+        info.animation.tps_denominator := 1;
+        info.animation.num_loops := max(ALoopCount, 0);
+        info.animation.have_timecodes := JXL_FALSE;
       end;
+      if JxlEncoderSetBasicInfo(enc, @info) <> JXL_ENC_SUCCESS then
+        RaiseEncoderError('Cannot set JPEG XL header');
 
-      // convert to RGB(A) from top to bottom
-      pdest := @buffer[0];
-      for y := 0 to AHeight-1 do
+      JxlColorEncodingSetToSRGB(@colorEncoding, JXL_FALSE);
+      if JxlEncoderSetColorEncoding(enc, @colorEncoding) <> JXL_ENC_SUCCESS then
+        RaiseEncoderError('Cannot set JPEG XL color encoding');
+
+      settings := JxlEncoderFrameSettingsCreate(enc, nil);
+      if settings = nil then RaiseEncoderError('Cannot create JPEG XL frame settings');
+      ConfigureFrameSettings(enc, settings);
+
+      if AHasAlpha then pixelFormat.num_channels := 4
+      else pixelFormat.num_channels := 3;
+      pixelFormat.data_type := JXL_TYPE_UINT8;
+      pixelFormat.endianness := JXL_NATIVE_ENDIAN;
+      pixelFormat.align := 0;
+      if SizeUInt(AWidth) > SizeUInt(High(SizeInt)) div pixelFormat.num_channels div SizeUInt(AHeight) then
+        raise ERangeError.Create('JPEG XL frame buffer too large');
+      SetLength({%H-}buffer, SizeInt(AWidth) * AHeight * SizeInt(pixelFormat.num_channels));
+
+      for i := 0 to AFrameCount-1 do
       begin
-        psrc := image.ScanLine[y];
-        if AHasAlpha then
-          for x := 0 to AWidth-1 do
-          begin
-            pdest[0] := psrc^.red;
-            pdest[1] := psrc^.green;
-            pdest[2] := psrc^.blue;
-            pdest[3] := psrc^.alpha;
-            inc(pdest, 4);
-            inc(psrc);
-          end
-        else
-          for x := 0 to AWidth-1 do
-          begin
-            pdest[0] := psrc^.red;
-            pdest[1] := psrc^.green;
-            pdest[2] := psrc^.blue;
-            inc(pdest, 3);
-            inc(psrc);
-          end;
+        AGetFrame(i, image, delayMs);
+        if (image = nil) or (image.Width <> AWidth) or (image.Height <> AHeight) then
+          raise exception.Create('Frames must have the size of the image');
+
+        if AAnimated then
+        begin
+          JxlEncoderInitFrameHeader(@frameHeader);
+          frameHeader.duration := max(delayMs, 0);
+          if JxlEncoderSetFrameHeader(settings, @frameHeader) <> JXL_ENC_SUCCESS then
+            RaiseEncoderError('Cannot set JPEG XL frame header');
+        end;
+
+        // convert to RGB(A) from top to bottom
+        pdest := @buffer[0];
+        for y := 0 to AHeight-1 do
+        begin
+          psrc := image.ScanLine[y];
+          if AHasAlpha then
+            for x := 0 to AWidth-1 do
+            begin
+              pdest[0] := psrc^.red;
+              pdest[1] := psrc^.green;
+              pdest[2] := psrc^.blue;
+              pdest[3] := psrc^.alpha;
+              inc(pdest, 4);
+              inc(psrc);
+            end
+          else
+            for x := 0 to AWidth-1 do
+            begin
+              pdest[0] := psrc^.red;
+              pdest[1] := psrc^.green;
+              pdest[2] := psrc^.blue;
+              inc(pdest, 3);
+              inc(psrc);
+            end;
+        end;
+
+        if JxlEncoderAddImageFrame(settings, @pixelFormat, @buffer[0], length(buffer)) <> JXL_ENC_SUCCESS then
+          RaiseEncoderError('Cannot add JPEG XL frame');
       end;
+      buffer := nil;
+      JxlEncoderCloseInput(enc);
 
-      if JxlEncoderAddImageFrame(settings, @pixelFormat, @buffer[0], length(buffer)) <> JXL_ENC_SUCCESS then
-        RaiseEncoderError('Cannot add JPEG XL frame');
+      SetLength({%H-}output, OutputChunkSize);
+      repeat
+        nextOut := @output[0];
+        availOut := length(output);
+        status := JxlEncoderProcessOutput(enc, @nextOut, @availOut);
+        if availOut < SizeUInt(length(output)) then
+          Str.WriteBuffer(output[0], SizeUInt(length(output)) - availOut);
+      until status <> JXL_ENC_NEED_MORE_OUTPUT;
+      if status <> JXL_ENC_SUCCESS then
+        RaiseEncoderError('Error encoding JPEG XL');
+    finally
+      if enc <> nil then JxlEncoderDestroy(enc);
+      if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
     end;
-    buffer := nil;
-    JxlEncoderCloseInput(enc);
-
-    SetLength({%H-}output, OutputChunkSize);
-    repeat
-      nextOut := @output[0];
-      availOut := length(output);
-      status := JxlEncoderProcessOutput(enc, @nextOut, @availOut);
-      if availOut < SizeUInt(length(output)) then
-        Str.WriteBuffer(output[0], SizeUInt(length(output)) - availOut);
-    until status <> JXL_ENC_NEED_MORE_OUTPUT;
-    if status <> JXL_ENC_SUCCESS then
-      RaiseEncoderError('Error encoding JPEG XL');
-  finally
-    if enc <> nil then JxlEncoderDestroy(enc);
-    if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
+  except
+    // not in the finally block: on Win64, the unwinding would discard the change
     SetExceptionMask(oldMask);
+    raise;
   end;
+  SetExceptionMask(oldMask);
 end;
 
 procedure TBGRAWriterJxl.InternalWrite(Str: TStream; Img: TFPCustomImage);

@@ -128,16 +128,6 @@ begin
     exit;
   end;
   {$ENDIF}
-  {$IFDEF WINDOWS}
-  { only the 64-bit libjxl DLL is provided in the repository }
-  if (AMode = 'jxl') and not FileExists(Root+PathDelim+'libjxl'+PathDelim+
-    {$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF}) then
-  begin
-    WriteLn('SKIP: ',ASource,' requires libjxl\',{$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF});
-    Inc(Skipped);
-    exit;
-  end;
-  {$ENDIF}
   name := ChangeFileExt(ExtractFileName(source),'');
   outputDir := BuildDir+PathDelim+AMode+PathDelim+name;
   if not ForceDirectories(outputDir) then
@@ -149,8 +139,8 @@ begin
       outputDir+PathDelim+{$IFDEF CPU64}'libwebp64.dll'{$ELSE}'libwebp32.dll'{$ENDIF});
   if AMode = 'jxl' then
     CopyRuntime(Root+PathDelim+'libjxl'+PathDelim+
-      {$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF},
-      outputDir+PathDelim+{$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF});
+      {$IFDEF CPU64}'libjxl64.dll'{$ELSE}'libjxl32.dll'{$ENDIF},
+      outputDir+PathDelim+{$IFDEF CPU64}'libjxl64.dll'{$ELSE}'libjxl32.dll'{$ENDIF});
   {$ENDIF}
   args := TStringList.Create;
   try

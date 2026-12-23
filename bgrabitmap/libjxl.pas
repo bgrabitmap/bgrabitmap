@@ -22,7 +22,8 @@ uses
 
 var
   {** Name of the library to load. If empty, a list of usual names is tried
-    (on Windows: jxl64.dll or jxl32.dll, jxl.dll, libjxl.dll) }
+    (on Windows: libjxl64.dll or libjxl32.dll, then libjxl.dll, then
+    the same names without the lib prefix) }
   LibJxlFilename: string = '';
   {** Name of the threads library to load. If empty, a list of usual names is tried.
       It is optional. On Windows, the functions may also be included in the main DLL. }
@@ -352,10 +353,11 @@ var
 begin
   result := nil;
   {$IF defined(WINDOWS)}
-  // name with architecture as provided in the libjxl folder of the repository,
-  // then names of official and MSYS2 builds
-  result := [ABase + {$IFDEF WIN64}'64'{$ELSE}'32'{$ENDIF} + '.dll',
-             ABase + '.dll', 'lib' + ABase + '.dll'];
+  // Prefer bundled names, then try names without the lib prefix.
+  result := ['lib' + ABase + {$IFDEF WIN64}'64'{$ELSE}'32'{$ENDIF} + '.dll',
+             'lib' + ABase + '.dll',
+             ABase + {$IFDEF WIN64}'64'{$ELSE}'32'{$ENDIF} + '.dll',
+             ABase + '.dll'];
   {$ELSEIF defined(DARWIN)}
   result := ['/opt/homebrew/lib/lib' + ABase + '.dylib',
              '/usr/local/lib/lib' + ABase + '.dylib',

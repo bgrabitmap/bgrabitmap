@@ -24,14 +24,14 @@ checks:
 - streams returning short reads, and saturation of large finite loop counts
   at the `Word` limit in `TBGRAAnimatedGif`;
 - invalid options (including effort outside the portable range 1–9), invalid
-  data and empty animation raise exceptions.
+  data and empty animation raise exceptions;
+- the FPU exception mask, restored after an error.
 
 It requires a libjxl runtime (0.7 or later) and is registered with the `jxl`
 mode. Linux CI installs `libjxl-dev` (libjxl 0.7 on Ubuntu, the minimum
 supported version). On Windows, the runner copies the bundled
-`libjxl/jxl64.dll` (libjxl 0.12) beside the executable; the repository has no
-self-contained 32-bit DLL (`jxl32.dll`), so a 32-bit run skips the test. macOS needs libjxl in its standard library
-search path (for example from Homebrew).
+`libjxl/libjxl64.dll` or `libjxl/libjxl32.dll` (libjxl 0.13) beside the
+executable. macOS needs libjxl in its standard library search path (for example from Homebrew).
 
 Run from the repository root:
 

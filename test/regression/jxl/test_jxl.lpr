@@ -17,6 +17,7 @@ type
 
 var
   Checks: integer = 0;
+  InitialMask: TFPUExceptionMask;
 
 function TShortReadStream.Read(var Buffer; Count: LongInt): LongInt;
 begin
@@ -774,6 +775,7 @@ begin
       on Exception do raised := true;
     end;
     Require(raised, 'Invalid data accepted');
+    Require(GetExceptionMask = InitialMask, 'FPU exception mask not restored after an error');
   finally
     stream.Free;
   end;
@@ -793,6 +795,7 @@ begin
 end;
 
 begin
+  InitialMask := GetExceptionMask;
   try
     TestLoader;
     try

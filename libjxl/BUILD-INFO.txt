@@ -1,16 +1,49 @@
-libjxl 0.12.0 as one self-contained jxl.dll (x64)
+libjxl 0.13.0 as one self-contained DLL: libjxl32.dll (x86, 32-bit) and libjxl64.dll (x64, 64-bit)
 
-Source:      https://github.com/libjxl/libjxl.git
-Tag:         v0.12.0
-Commit:      a7a9c787341cf703dede03c2009fa460cae5e5df
-Submodules:  028fb5a23661f123017c060daa546b55cf4bde29 third_party/brotli (028fb5a); 457c891775a7397bdb0376bb1031e6e027af1c48 third_party/highway (457c891); 96d9171c94b937a1b5f0293de7309ac16311b722 third_party/skcms (96d9171)
-Toolchain:   Visual Studio Build Tools 2026 18.11.12306.390, ClangCL (Clang 22.1.3 with MSVC-like command-line), Visual Studio 18 2026, x64
-Options:     JPEGXL_STATIC=ON (static libraries, static C runtime /MT), Release, Control Flow Guard,
-             CET-compatible on x64; jxl, jxl_cms and jxl_threads linked into one DLL by jxl_dll.cmake
-Imports:     KERNEL32.dll only
+Source:      https://github.com/libjxl/libjxl
+Tag:         v0.13.0
+Commit:      5a7da83447212fe4900fc29ce97430b881caa67e
+Submodules:  db24a98aed38a16de78cc05ca15cdd8dc2a0d92d third_party/brotli (v1.2.1)
+             457c891775a7397bdb0376bb1031e6e027af1c48 third_party/highway (1.2.0)
+             96d9171c94b937a1b5f0293de7309ac16311b722 third_party/skcms (2025_09_16)
+Toolchain:   llvm-mingw 20261215, UCRT (Clang/LLD 23.1.8, mingw-w64), cross-compiled from Linux x86_64
+             https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215
+             llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz
+             SHA-256 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
+             LLVM source revision: 8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3
+Options:     CMake Release (-O3), BUILD_SHARED_LIBS=OFF, JPEGXL_STATIC=ON,
+             JPEGXL_ENABLE_SKCMS=ON, BUILD_TESTING=OFF, tools disabled.
+             Static archives for jxl, jxl_cms (including skcms), jxl_threads,
+             Brotli and Highway are linked into one DLL with clang++/LLD
+             (-shared -static -s). The build uses -ffunction-sections and
+             -fdata-sections, with --gc-sections and --icf=safe at link time.
+Imports:     KERNEL32.dll and the Universal C Runtime (api-ms-win-crt-*.dll), included in Windows 10
+             and later. No Visual C++ Redistributable and no other DLL is needed.
 Exports:     115 (every function of libjxl's shared jxl.dll, jxl_cms.dll and jxl_threads.dll)
-jxl.dll:     SHA-256 a45cb3551dd4ec7a1881741476cf6f240f76ca8a3be23f50603e15674d61a560
-Built:       2026-10-19 by Build-JxlDll.ps1 (https://github.com/ijbranch/libjxl-delphi)
+Tested:      lossless and lossy images, multithreading and animation (encoded, decoded, compared)
+             with both DLLs, and the BGRABitmap regression test jxl with libjxl64.dll, under
+             Wine 11.23. Not yet tested on Windows.
+Built:       2026-12-23
 
-The libjxl source is unmodified. The licences of libjxl and of the libraries linked into jxl.dll
-(Brotli, Highway, skcms) are in this folder.
+libjxl32.dll  4527616 bytes  SHA-256 5811f314e502ba246ee9453f3f3d4f1f4025e281a0fa2ccb67ce1ba80733d039
+libjxl64.dll  5153280 bytes  SHA-256 92073cdc5b59514d3b0d7eed9546a8c4cad2658ed6de6b845157ddc9c1387425
+
+The libjxl source is unmodified. The DLLs are not signed (Authenticode).
+Relinking the same static archives reproduced both binaries except for the
+PE header timestamp.
+
+Licenses and notices for the components linked into the DLLs:
+libjxl              LICENSE.libjxl.txt, PATENTS.libjxl.txt
+Brotli              LICENSE.brotli.txt
+Highway             LICENSE.highway.txt (Apache 2.0), LICENSE.highway-bsd3.txt
+                    (alternative license for dual-licensed files)
+skcms               LICENSE.skcms.txt
+mingw-w64 runtime   LICENSE.mingw-w64-runtime.txt
+LLVM project        LICENSE.llvm.txt (from the llvm-mingw distribution)
+compiler-rt         LICENSE.llvm-compiler-rt.txt
+libc++              LICENSE.llvm-libcxx.txt
+libc++abi           LICENSE.llvm-libcxxabi.txt
+libunwind           LICENSE.llvm-libunwind.txt
+
+The four LLVM component notices are the upstream LICENSE.TXT files at the
+LLVM source revision listed above.

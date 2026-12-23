@@ -22,9 +22,8 @@ its compilation mode:
   needs an installed libwebp runtime in its standard library search path.
 - `jxl`: the same core compilation, with a libjxl runtime (0.7 or later)
   required. Linux CI installs libjxl; on Windows the runner copies the bundled
-  64-bit DLL (`libjxl/jxl64.dll`) beside the executable (a 32-bit run reports
-  the test as skipped, as the repository has no self-contained 32-bit DLL). macOS needs an installed
-  libjxl runtime in its standard library search path.
+  32/64-bit DLL beside the executable. macOS needs an installed libjxl runtime
+  in its standard library search path.
 - `nogui`: build the adjacent `.lpi` using LCL NoGUI, then run it headlessly.
 - `win32`: build the adjacent `.lpi` using Win32 and run on Windows only.
   The runner reports it as skipped on other systems.
