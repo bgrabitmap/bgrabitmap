@@ -1150,7 +1150,11 @@ var
   ClearTypePixel: array[0..2] of byte;
   curThird: integer;
 
-  procedure OutputPixel; inline;
+  { Not inlined on AArch64 to work around a compiler bug: when a nested
+    routine is inlined into its parent, FPC 3.2.4 wrongly addresses the
+    parameters passed on the stack (maskHeight, color, texture, RGBOrder)
+    relative to SP instead of FP, reading other data and crashing. }
+  procedure OutputPixel; {$IFNDEF CPUAARCH64}inline;{$ENDIF}
   begin
     if texture <> nil then
       color := texture.ScanNextPixel;
@@ -1162,7 +1166,7 @@ var
       ClearTypeDrawPixel(pdest, ClearTypePixel[2],ClearTypePixel[1],ClearTypePixel[0], color);
   end;
 
-  procedure NextAlpha(alphaValue: byte); inline;
+  procedure NextAlpha(alphaValue: byte); {$IFNDEF CPUAARCH64}inline;{$ENDIF}
   begin
     ClearTypePixel[curThird] := alphaValue;
     inc(curThird);
@@ -1175,7 +1179,7 @@ var
     end;
   end;
 
-  procedure EndRow; inline;
+  procedure EndRow; {$IFNDEF CPUAARCH64}inline;{$ENDIF}
   begin
     if curThird > 0 then OutputPixel;
   end;
@@ -1188,7 +1192,7 @@ var
   miny,maxy,minx,minxThird,maxx,alphaMinX,alphaMaxX: integer;
   v1,v2,v3: byte;
 
-  procedure StartRow; inline;
+  procedure StartRow; {$IFNDEF CPUAARCH64}inline;{$ENDIF}
   begin
     pdest := dest.Scanline[yMask+y]+minx;
     if texture <> nil then
