@@ -31,7 +31,7 @@ uses
   WordXYZABitmap, ExpandedBitmap, libwebp, linuxlib, BGRAReadWebP, 
   BGRAWriteWebP, BGRAClasses, avifbgra, libavif, BGRAWriteAvif, BGRAReadAvif, 
   darwinlib, BGRAWriteJpeg, BGRAWriteBMP, BGRAWritePCX, BGRAPDF, 
-  BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl;
+  BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux, libwebpmux;
 
 implementation
 

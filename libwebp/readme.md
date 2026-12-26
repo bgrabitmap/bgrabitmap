@@ -1,65 +1,72 @@
-# WebP Decoder DLLs for BGRABitmap
+# WebP DLLs for BGRABitmap
 
-This package provides precompiled DLLs for decoding WebP images. These DLLs are compiled directly from the official [libwebp](https://github.com/webmproject/libwebp) C library, with no wrapper included. The actual WebP reader/writer integration is handled by [BGRABitmap](https://github.com/bgrabitmap/bgrabitmap).
+This folder provides precompiled DLLs of the official [libwebp](https://chromium.googlesource.com/webm/libwebp) C library (version 1.6.0) to read and write WebP images, still or animated. The actual WebP reader/writer integration is handled by [BGRABitmap](https://github.com/bgrabitmap/bgrabitmap).
 
-## 📦 Included Files
+## 📦 Included files
 
-- `libwebp32.dll` — 32-bit version (dynamically linked, `/MD`)
-- `libwebp64.dll` — 64-bit version (dynamically linked, `/MD`)
-- `libwebp32_static.dll` *(otherwise)* — 32-bit version with statically linked C++ runtime (`/MT`)
-- `libwebp64_static.dll` *(otherwise)* — 64-bit version with statically linked C++ runtime (`/MT`)
+- `libwebp32.dll`: libwebp 1.6.0 for 32-bit programs
+- `libwebp64.dll`: libwebp 1.6.0 for 64-bit programs
+- `BUILD-INFO.txt`: source, toolchain, options and SHA-256 of the build.
+- `LICENSE.*.txt` and `PATENTS.libwebp.txt`: licenses, listed below.
 
-## 🔍 Dynamic vs Static
+Each DLL is self-contained: `libwebp`, `libwebpdemux` (reading animations), `libwebpmux` (writing animations) and `libsharpyuv` are linked together.
 
-| DLL Name                | Architecture | Static Runtime | VC++ Redist Needed | Updatable | Notes                        |
-|-------------------------|--------------|----------------|--------------------|-----------|------------------------------|
-| `libwebp32.dll`           | 32-bit       | ❌             | ✅ Yes              | ✅ Yes    | Default 32-bit               |
-| `libwebp64.dll`           | 64-bit       | ❌             | ✅ Yes              | ✅ Yes    | Default 64-bit               |
-| `libwebp32_static.dll`    | 32-bit       | ✅ Yes         | ❌ No               | ❌ No     | Must be renamed if used      |
-| `libwebp64_static.dll`    | 64-bit       | ✅ Yes         | ❌ No               | ❌ No     | Must be renamed if used      |
+The architecture is the one of the program, not of Windows: a 32-bit program needs `libwebp32.dll` even on 64-bit Windows.
 
-⚠️ If you use the static versions, you'll need to **rename** them to `libwebp32.dll` or `libwebp64.dll`, removing the suffix.
+## 💡 Usage
 
-## 💡 Recommendation
+Put `libwebp64.dll` (or `libwebp32.dll` for a 32-bit program) beside your executable, without renaming it.
 
-- Use the **dynamic DLLs** (`libwebp32/64.dll`) if you want smaller files and automatic runtime updates (but VC++ redist is required).
-- Use the **static versions** if you want to ensure it works out of the box, even on systems without the runtime.
+BGRABitmap loads it automatically when reading or writing a WebP image, still or animated. For still images only, `libwebp.dll` is tried as well if it is not found.
+
+To use another build of libwebp, set `LibWebPFilename` (unit `libwebp`) before loading or saving any WebP image. It is used for animations as well. If the build is made of separate DLLs, set the three names, and take the three DLLs from the same build:
+
+```pascal
+LibWebPFilename := 'libwebp.dll';
+LibWebPDemuxFilename := 'libwebpdemux.dll'; // unit libwebpdemux, to read animations
+LibWebPMuxFilename := 'libwebpmux.dll';     // unit libwebpmux, to write animations
+```
+
+## 🔄 Upgrading from version 1.0.3
+
+The DLLs formerly provided here, with the same names, were version 1.0.3 of libwebp. Replace them in your programs: versions before 1.3.2 are affected by [CVE-2023-4863](https://nvd.nist.gov/vuln/detail/CVE-2023-4863), a heap buffer overflow when reading a malicious WebP image. The former DLLs do not support animations either.
 
 ## 🔧 Dependencies
 
-For the dynamic versions, the following files must be present on the system:
-- `vcruntime140.dll`
-- `ucrtbase.dll`
+The only requirement is the Universal C Runtime (UCRT), included in Windows 10 and later. The Visual C++ Redistributable is not needed.
 
-Most Windows 10/11 systems include them by default. If needed, you can download the official Visual C++ Redistributable here:
+## 🧪 Error handling example (Free Pascal / Lazarus)
 
-📥 [https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
-
-### 🔁 Architecture-specific links:
-
-- For **64-bit systems**: https://aka.ms/vs/17/release/vc_redist.x64.exe  
-- For **32-bit systems**: https://aka.ms/vs/17/release/vc_redist.x86.exe
-
-## 🧪 Error Handling Example (Free Pascal / Lazarus)
-
-You can add a simple check using a `try...except` block to handle missing dependencies gracefully:
+An exception is raised if the DLL is missing or if the image cannot be read:
 
 ```pascal
-uses BGRABitmap;
+uses SysUtils, Dialogs, BGRABitmap;
 
-try
-  bmp := TBGRABitmap.Create('image.webp');
+var
+  bmp: TBGRABitmap;
+begin
   try
-    // do something with the image    
+    bmp := TBGRABitmap.Create('image.webp');
+    try
+      // do something with the image
+    finally
+      bmp.Free;
+    end;
   except
-    // handle errors after the image is loaded
+    on E: Exception do
+      ShowMessage('Failed to load image: ' + E.Message);
   end;
-  Free;
-except
-  on E: Exception do
-    ShowMessage('Failed to load image. This library requires the Microsoft Visual C++ Redistributable.' + LineEnding +
-      'You can download it here:' + LineEnding +
-        {$IFDEF CPU64}'https://aka.ms/vs/17/release/vc_redist.x64.exe'
-        {$ELSE}       'https://aka.ms/vs/17/release/vc_redist.x86.exe'{$ENDIF});
 end;
 ```
+
+## 📄 Licenses
+
+Keep these files with the DLLs when you distribute them:
+
+- libwebp, libwebpdemux, libwebpmux and libsharpyuv: [LICENSE](LICENSE.libwebp.txt), [PATENTS](PATENTS.libwebp.txt)
+- mingw-w64 runtime: [LICENSE](LICENSE.mingw-w64-runtime.txt)
+- LLVM: [project license](LICENSE.llvm.txt) and the [compiler-rt notice](LICENSE.llvm-compiler-rt.txt)
+
+## 🐧 Other systems
+
+On Linux and macOS, the libwebp, libwebpdemux and libwebpmux libraries of the system are used instead.
