@@ -134,7 +134,9 @@ type
 
     {** Save to a stream using JPEG XL format. Frames are composed on the whole
         canvas. Compression options can be specified with _AWriter_ (by default
-        lossless). With a single frame, a still image is written }
+        lossless). With a single frame, a still image is written.
+        In this format, a frame with a zero duration is a layer of the next
+        frame, so it is not a separate frame when reading the file }
     procedure SaveToStreamAsJxl(Stream: TStream; AWriter: TBGRAWriterJxl = nil); virtual;
 
     constructor Create(filenameUTF8: string); overload;
@@ -1443,8 +1445,7 @@ begin
           mainImageWithMargin.PutImage(FrameImagePos[i].X,
             FrameImagePos[i].Y, curImage, dmSet);
           curImage.CopyPropertiesTo(mainImageWithMargin);
-          curImage := mainImageWithMargin;
-          mainImageWithMargin := nil;
+          curImage := mainImageWithMargin; // freed at the end
         end;
       end else
       begin
@@ -1468,7 +1469,7 @@ begin
       framesToWrite[i].Image := curImage;
     end;
 
-    writer.AnimationWrite(temp, framesToWrite[0].Image, framesToWrite);
+    writer.AnimationWrite(temp, framesToWrite[0].Image, framesToWrite, LoopCount);
     temp.Position := 0;
     Stream.CopyFrom(temp, temp.Size);
   finally
@@ -1540,6 +1541,11 @@ begin
           quantizer.ApplyDitheringInplace(ADitheringAlgorithm, mainImageWithMargin);
           curImage := mainImageWithMargin;
           mainImageWithMargin := nil;
+        end else
+        begin
+          // images to write are freed at the end, so do not use the frame itself
+          curImage := curImage.Duplicate(true);
+          quantizer.ApplyDitheringInplace(ADitheringAlgorithm, curImage);
         end;
       end else
       begin
@@ -1565,7 +1571,7 @@ begin
       framesToWrite[i].Image := curImage;
     end;
 
-    writer.AnimationWrite(Stream, framesToWrite[0].Image, framesToWrite);
+    writer.AnimationWrite(Stream, framesToWrite[0].Image, framesToWrite, LoopCount);
   finally
     for i := 0 to high(framesToWrite) do
       framesToWrite[i].Image.Free;
