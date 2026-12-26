@@ -57,6 +57,12 @@ instantfpc .github/workflows/regression.pas --portable --only=coretext/
 ```
 
 Other options: `--root=...`, `--manifest=...`, `--build-dir=...`, `--fpc=...`,
-`--timeout=seconds`. Adding a test also requires adding it to `tests.txt`.
+`--timeout=seconds`. On Windows, the bundled 32-bit or 64-bit DLLs of the
+`webp` and `jxl` modes are chosen from the target CPU of the `--fpc` compiler
+(`fpc -iTP`), so a 32-bit compiler (for example `ppcross386.exe` of the
+i386-win32 cross add-on) can be tested from a 64-bit runner. Core
+executables and units are built in directories named after the target CPU
+(for example `jxl-i386` and `core-i386`). Windows CI only runs the 64-bit
+tests. Adding a test also requires adding it to `tests.txt`.
 A successful portable run does not establish native Cocoa behavior; conversely,
 a Mac run does not replace native Linux/Windows CI.
