@@ -7,7 +7,11 @@
   Color space: lossy images (XYB-encoded) are converted to sRGB by the decoder.
   Lossless images are returned in their original color space without
   conversion, so an image with another profile (Display P3, ICC profile, HDR)
-  is not displayed with the right colors. }
+  is not displayed with the right colors. This is the behavior of libjxl when
+  no color management system is set (see JxlDecoderSetOutputColorProfile).
+  Lossy HDR images are converted to sRGB but without tone mapping, so they can
+  look dark. }
+
 unit BGRAReadJxl;
 
 {$mode objfpc}{$H+}
@@ -112,7 +116,7 @@ var
   frameCount, delayMs: integer;
   delayFloat: double;
   target: TBGRACustomBitmap;
-  oldMask: TFPUExceptionMask;
+  Mask: TFPUExceptionMask;
 
   procedure AddFrame(AImage: TBGRACustomBitmap; ADelayMs: integer);
   begin
@@ -156,9 +160,7 @@ begin
   delayMs := 0;
   FillChar({%H-}info, sizeof(info), 0);
 
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
+  Mask := JxlEnterLibrary;
   dec := nil;
   runner := nil;
   try
@@ -276,11 +278,10 @@ begin
       if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
     end;
   except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
+    JxlLeaveLibrary(Mask);
     raise;
   end;
-  SetExceptionMask(oldMask);
+  JxlLeaveLibrary(Mask);
 end;
 
 procedure TBGRAReaderJxl.InternalRead(Str: TStream; Img: TFPCustomImage);
@@ -339,17 +340,16 @@ var
   data: TBytes;
   dec: PJxlDecoder;
   info: JxlBasicInfo;
-  oldMask: TFPUExceptionMask;
+  Mask: TFPUExceptionMask;
 begin
   result := Point(0, 0);
   NeedLibJxl;
   data := ReadRemaining(Str);
   if length(data) = 0 then exit;
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
-  dec := JxlDecoderCreate(nil);
+  Mask := JxlEnterLibrary;
+  dec := nil;
   try
+    dec := JxlDecoderCreate(nil);
     try
       if (dec <> nil) and
          (JxlDecoderSubscribeEvents(dec, JXL_DEC_BASIC_INFO) = JXL_DEC_SUCCESS) and
@@ -365,11 +365,10 @@ begin
       if dec <> nil then JxlDecoderDestroy(dec);
     end;
   except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
+    JxlLeaveLibrary(Mask);
     raise;
   end;
-  SetExceptionMask(oldMask);
+  JxlLeaveLibrary(Mask);
 end;
 
 function TBGRAReaderJxl.ReadFrames(Str: TStream; AMaxFrameCount: integer): TJxlFrameArray;

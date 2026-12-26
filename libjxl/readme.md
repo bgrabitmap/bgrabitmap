@@ -41,7 +41,9 @@ LibJxlThreadsFilename := 'jxl_threads.dll';
 
 Lossy images are converted to sRGB when read. Lossless images are read in their
 original color space without conversion: an image with another profile
-(Display P3, ICC profile, HDR) is not displayed with the right colors.
+(Display P3, ICC profile, HDR) is not displayed with the right colors. This is
+the behavior of libjxl when no color management system is set. Lossy HDR images
+are converted to sRGB but without tone mapping, so they can look dark.
 
 ## 📄 Licenses
 

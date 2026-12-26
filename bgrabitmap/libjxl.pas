@@ -9,6 +9,7 @@
 
   Requires libjxl 0.7 or later. The optional threads library (libjxl_threads)
   is loaded when available to speed up encoding and decoding. }
+
 unit libjxl;
 
 {$mode objfpc}{$H+}
@@ -18,7 +19,7 @@ unit libjxl;
 interface
 
 uses
-  dynlibs;
+  dynlibs, Math;
 
 var
   {** Name of the library to load. If empty, a list of usual names is tried
@@ -316,6 +317,10 @@ procedure NeedLibJxl;
 function LibJxlLoad(const libfilename: string = ''): boolean;
 {** Unloads the library when the reference count reaches zero }
 procedure LibJxlUnload;
+{** Masks all floating point exceptions for libjxl and returns the mask in effect before }
+function JxlEnterLibrary: TFPUExceptionMask;
+{** Restores the floating point exception mask returned by JxlEnterLibrary }
+procedure JxlLeaveLibrary(const AMask: TFPUExceptionMask);
 {** Returns True if the thread functions are available }
 function LibJxlThreadsAvailable: boolean;
 {** Version as a string (major.minor.patch) }
@@ -328,6 +333,18 @@ uses SysUtils;
 var
   LoaderLock: TRTLCriticalSection;
   CodecReference: boolean;
+
+function JxlEnterLibrary: TFPUExceptionMask;
+begin
+  result := GetExceptionMask;
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
+                    exOverflow, exUnderflow, exPrecision]);
+end;
+
+procedure JxlLeaveLibrary(const AMask: TFPUExceptionMask);
+begin
+  SetExceptionMask(AMask);
+end;
 
 function TryLoad(const AName: string): TLibHandle;
 begin
@@ -481,18 +498,24 @@ end;
 function LibJxlVersionString: string;
 var
   v: LongWord;
+  oldMask: TFPUExceptionMask;
 begin
   EnterCriticalSection(LoaderLock);
   try
     if not Assigned(JxlDecoderVersion) then exit('');
-    v := JxlDecoderVersion();
+    oldMask := JxlEnterLibrary;
+    try
+      v := JxlDecoderVersion();
+    finally
+      JxlLeaveLibrary(oldMask);
+    end;
   finally
     LeaveCriticalSection(LoaderLock);
   end;
   result := IntToStr(v div 1000000) + '.' + IntToStr((v div 1000) mod 1000) + '.' + IntToStr(v mod 1000);
 end;
 
-procedure InternalUnload;
+procedure DoInternalUnload;
 begin
   if LibJxlThreadsHandle <> dynlibs.NilHandle then
   begin
@@ -508,17 +531,24 @@ begin
   LoadThreadFunctions(dynlibs.NilHandle);
 end;
 
-function InternalLoad(const libfilename: string): boolean;
+{ Unloading runs the static destructors of the library }
+procedure InternalUnload;
+var
+  oldMask: TFPUExceptionMask;
+begin
+  oldMask := JxlEnterLibrary;
+  try
+    DoInternalUnload;
+  finally
+    JxlLeaveLibrary(oldMask);
+  end;
+end;
+
+function DoInternalLoad(const libfilename: string): boolean;
 var
   names: TStringArray;
   i: integer;
 begin
-  if LibJxlHandle <> dynlibs.NilHandle then
-  begin
-    Inc(LibJxlRefCount);
-    exit(true);
-  end;
-
   if libfilename <> '' then
     LibJxlHandle := TryLoad(libfilename)
   else if LibJxlFilename <> '' then
@@ -571,6 +601,25 @@ begin
 
   LibJxlRefCount := 1;
   result := true;
+end;
+
+{ Loading runs the static initializers of the library, which can raise
+  floating point exceptions when they are not masked }
+function InternalLoad(const libfilename: string): boolean;
+var
+  oldMask: TFPUExceptionMask;
+begin
+  if LibJxlHandle <> dynlibs.NilHandle then
+  begin
+    Inc(LibJxlRefCount);
+    exit(true);
+  end;
+  oldMask := JxlEnterLibrary;
+  try
+    result := DoInternalLoad(libfilename);
+  finally
+    JxlLeaveLibrary(oldMask);
+  end;
 end;
 
 function LibJxlLoad(const libfilename: string): boolean;

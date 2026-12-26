@@ -121,8 +121,7 @@ begin
         pixels[(y*W + x)*channels + 2] := 5;
       end;
     end;
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
+  oldMask := JxlEnterLibrary;
   enc := JxlEncoderCreate(nil);
   try
     JxlEncoderInitBasicInfo(@info);
@@ -160,7 +159,7 @@ begin
     Require(status = JXL_ENC_SUCCESS, 'Raw encoder: output');
   finally
     JxlEncoderDestroy(enc);
-    SetExceptionMask(oldMask);
+    JxlLeaveLibrary(oldMask);
   end;
   result.Position := 0;
 end;
@@ -229,6 +228,92 @@ begin
   Require(not LibJxlLoad('/nonexistent-test-dir/libjxl.so'), 'Explicit missing path unexpectedly loaded');
   // keep the library loaded for the raw encoder
   Require(LibJxlLoad, 'Reload failed');
+end;
+
+{ Loads libjxl again and uses it with floating point exceptions enabled:
+  loading runs the static initializers of the library, which must not raise
+  them, and the mask must be the same after each call. }
+procedure TestUnmaskedExceptions;
+const
+  // default of FPC on x86, set explicitly because other targets mask all
+  UnmaskedMask: TFPUExceptionMask = [exDenormalized, exUnderflow, exPrecision];
+var
+  source, decoded: TBGRABitmap;
+  stream: TMemoryStream;
+  writer: TBGRAWriterJxl;
+  raised: boolean;
+  i: integer;
+begin
+  // the library is loaded once by TestLoader
+  LibJxlUnload;
+  Require(not LibJxlLoaded, 'Unload before the unmasked test failed');
+  SetExceptionMask(UnmaskedMask);
+  try
+    Require(GetExceptionMask = UnmaskedMask, 'Cannot enable FPU exceptions');
+    // remains loaded for the other tests
+    Require(LibJxlLoad, 'Load with FPU exceptions enabled failed');
+    Require(GetExceptionMask = UnmaskedMask, 'FPU exception mask changed by loading');
+    Require(LibJxlVersionString <> '', 'Version with FPU exceptions enabled');
+    Require(GetExceptionMask = UnmaskedMask, 'FPU exception mask changed by version');
+
+    source := MakeGradient(17, 11, true);
+    stream := TMemoryStream.Create;
+    writer := TBGRAWriterJxl.Create;
+    try
+      source.SaveToStreamAs(stream, ifJxl);
+      Require(GetExceptionMask = UnmaskedMask, 'FPU exception mask changed by lossless writer');
+      stream.Position := 0;
+      decoded := TBGRABitmap.Create(stream);
+      try
+        Require(MaxDiff(source, decoded) = 0, 'Lossless round trip with FPU exceptions enabled');
+      finally
+        decoded.Free;
+      end;
+      Require(GetExceptionMask = UnmaskedMask, 'FPU exception mask changed by reader');
+
+      // lossy encoding computes the distance from the quality
+      writer.Lossless := false;
+      writer.QualityPercent := 80;
+      stream.Clear;
+      source.SaveToStream(stream, writer);
+      Require(GetExceptionMask = UnmaskedMask, 'FPU exception mask changed by lossy writer');
+      stream.Position := 0;
+      decoded := TBGRABitmap.Create(stream);
+      try
+        Require((decoded.Width = source.Width) and (decoded.Height = source.Height),
+          'Lossy round trip with FPU exceptions enabled');
+      finally
+        decoded.Free;
+      end;
+
+      // an invalid codestream raises a decoding error, not a floating point one
+      stream.Clear;
+      stream.WriteByte($FF);
+      stream.WriteByte($0A);
+      for i := 1 to 30 do stream.WriteByte(i);
+      stream.Position := 0;
+      raised := false;
+      try
+        decoded := TBGRABitmap.Create(stream);
+        decoded.Free;
+      except
+        on E: Exception do
+        begin
+          Require(not (E is EMathError), 'Floating point exception from libjxl: ' + E.Message);
+          raised := true;
+        end;
+      end;
+      Require(raised, 'Invalid data accepted with FPU exceptions enabled');
+      Require(GetExceptionMask = UnmaskedMask, 'FPU exception mask not restored after an error');
+    finally
+      writer.Free;
+      stream.Free;
+      source.Free;
+    end;
+  finally
+    SetExceptionMask(InitialMask);
+  end;
+  WriteLn('PASS: load and use with FPU exceptions enabled');
 end;
 
 procedure TestFormatRegistration;
@@ -799,6 +884,7 @@ begin
   try
     TestLoader;
     try
+      TestUnmaskedExceptions;
       TestFormatRegistration;
       TestStatic;
       TestQualityFallback;

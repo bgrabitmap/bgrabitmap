@@ -26,12 +26,16 @@ checks:
 - invalid options (including effort outside the portable range 1–9), invalid
   data and empty animation raise exceptions;
 - the FPU exception mask, restored after an error.
+- loading libjxl again and using it (lossless and lossy writer, reader,
+  invalid data) with FPU exceptions explicitly enabled: no floating point
+  exception must be raised and the mask must be unchanged after each call.
 
 It requires a libjxl runtime (0.7 or later) and is registered with the `jxl`
 mode. Linux CI installs `libjxl-dev` (libjxl 0.7 on Ubuntu, the minimum
 supported version). On Windows, the runner copies the bundled
 `libjxl/libjxl64.dll` or `libjxl/libjxl32.dll` (libjxl 0.13) beside the
-executable. macOS needs libjxl in its standard library search path (for example from Homebrew).
+executable, according to the target CPU of the compiler given by `--fpc`
+(`fpc -iTP`). macOS needs libjxl in its standard library search path (for example from Homebrew).
 
 Run from the repository root:
 

@@ -64,7 +64,7 @@ type
 
 implementation
 
-uses Math,
+uses
   BGRABitmap; // Ensures BGRABitmapFactory is initialized.
 
 var
@@ -171,7 +171,6 @@ var
   config: TWebPConfig;
   picture: TWebPPicture;
   output: TWebPMemoryWriter;
-  oldMask: TFPUExceptionMask;
 begin
   NeedLibWebP;
   InitConfig(config);
@@ -179,34 +178,24 @@ begin
     raise exception.Create('Incompatible libwebp picture ABI');
   WebPMemoryWriterInit(@output);
   saveFrom := nil;
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
   try
-    try
-      saveFrom := BGRABitmapFactory.Create(Img);
-      if saveFrom.LineOrder = riloBottomToTop then
-        saveFrom.VerticalFlip;
+    saveFrom := BGRABitmapFactory.Create(Img);
+    if saveFrom.LineOrder = riloBottomToTop then
+      saveFrom.VerticalFlip;
 
-      picture.use_argb := config.lossless;
-      picture.writer := WebPMemoryWrite;
-      picture.custom_ptr := @output;
-      ImportPicture(picture, saveFrom);
-      if WebPEncode(@config, @picture) = 0 then
-        raise exception.CreateFmt('Error encoding WebP (code %d)', [picture.error_code]);
+    picture.use_argb := config.lossless;
+    picture.writer := WebPMemoryWrite;
+    picture.custom_ptr := @output;
+    ImportPicture(picture, saveFrom);
+    if WebPEncode(@config, @picture) = 0 then
+      raise exception.CreateFmt('Error encoding WebP (code %d)', [picture.error_code]);
 
-      WriteData(Stream, output.mem, output.size);
-    finally
-      WebPMemoryWriterClear(@output);
-      WebPPictureFree(@picture);
-      saveFrom.Free;
-    end;
-  except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
-    raise;
+    WriteData(Stream, output.mem, output.size);
+  finally
+    WebPMemoryWriterClear(@output);
+    WebPPictureFree(@picture);
+    saveFrom.Free;
   end;
-  SetExceptionMask(oldMask);
 end;
 
 procedure TBGRAWriterWebP.AnimationWrite(Stream: TStream; AWidth, AHeight,
@@ -222,7 +211,6 @@ var
   image, flipped: TBGRACustomBitmap;
   i, delayMs: integer;
   timestamp: Int64;
-  oldMask: TFPUExceptionMask;
 
   procedure RaiseEncoderError(const AMessage: string);
   var
@@ -258,67 +246,57 @@ begin
   data.bytes := nil;
   data.size := 0;
   enc := nil;
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
   try
-    try
-      enc := WebPAnimEncoderNew(AWidth, AHeight, @options);
-      if enc = nil then
-        raise exception.Create('Error creating WebP animation encoder');
-      timestamp := 0;
-      for i := 0 to AFrameCount-1 do
-      begin
-        image := nil;
-        delayMs := 0;
-        AGetFrame(i, image, delayMs);
-        if (image = nil) or (image.Width <> AWidth) or (image.Height <> AHeight) then
-          raise exception.Create('Frame must have the size of the canvas');
-        if delayMs > MaxDurationMs then
-          raise ERangeError.CreateFmt('WebP frame duration cannot exceed %d ms', [MaxDurationMs]);
-        if timestamp > High(LongInt) then
-          raise ERangeError.Create('WebP animation too long');
-
-        if WebPPictureInit(@picture) = 0 then
-          raise exception.Create('Incompatible libwebp picture ABI');
-        flipped := nil;
-        try
-          if image.LineOrder = riloBottomToTop then
-          begin
-            flipped := image.Duplicate;
-            flipped.VerticalFlip;
-            image := flipped;
-          end;
-          // the animation encoder works on ARGB pictures
-          picture.use_argb := 1;
-          ImportPicture(picture, image);
-          if WebPAnimEncoderAdd(enc, @picture, timestamp, @config) = 0 then
-            RaiseEncoderError('Error encoding WebP animation frame');
-        finally
-          WebPPictureFree(@picture);
-          flipped.Free;
-        end;
-        if delayMs > 0 then inc(timestamp, delayMs);
-      end;
-      // the last timestamp determines the duration of the last frame
+    enc := WebPAnimEncoderNew(AWidth, AHeight, @options);
+    if enc = nil then
+      raise exception.Create('Error creating WebP animation encoder');
+    timestamp := 0;
+    for i := 0 to AFrameCount-1 do
+    begin
+      image := nil;
+      delayMs := 0;
+      AGetFrame(i, image, delayMs);
+      if (image = nil) or (image.Width <> AWidth) or (image.Height <> AHeight) then
+        raise exception.Create('Frame must have the size of the canvas');
+      if delayMs > MaxDurationMs then
+        raise ERangeError.CreateFmt('WebP frame duration cannot exceed %d ms', [MaxDurationMs]);
       if timestamp > High(LongInt) then
         raise ERangeError.Create('WebP animation too long');
-      if WebPAnimEncoderAdd(enc, nil, timestamp, nil) = 0 then
-        RaiseEncoderError('Error ending WebP animation');
-      if WebPAnimEncoderAssemble(enc, @data) = 0 then
-        RaiseEncoderError('Error assembling WebP animation');
 
-      WriteData(Stream, data.bytes, data.size);
-    finally
-      WebPDataClear(data);
-      if enc <> nil then WebPAnimEncoderDelete(enc);
+      if WebPPictureInit(@picture) = 0 then
+        raise exception.Create('Incompatible libwebp picture ABI');
+      flipped := nil;
+      try
+        if image.LineOrder = riloBottomToTop then
+        begin
+          flipped := image.Duplicate;
+          flipped.VerticalFlip;
+          image := flipped;
+        end;
+        // the animation encoder works on ARGB pictures
+        picture.use_argb := 1;
+        ImportPicture(picture, image);
+        if WebPAnimEncoderAdd(enc, @picture, timestamp, @config) = 0 then
+          RaiseEncoderError('Error encoding WebP animation frame');
+      finally
+        WebPPictureFree(@picture);
+        flipped.Free;
+      end;
+      if delayMs > 0 then inc(timestamp, delayMs);
     end;
-  except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
-    raise;
+    // the last timestamp determines the duration of the last frame
+    if timestamp > High(LongInt) then
+      raise ERangeError.Create('WebP animation too long');
+    if WebPAnimEncoderAdd(enc, nil, timestamp, nil) = 0 then
+      RaiseEncoderError('Error ending WebP animation');
+    if WebPAnimEncoderAssemble(enc, @data) = 0 then
+      RaiseEncoderError('Error assembling WebP animation');
+
+    WriteData(Stream, data.bytes, data.size);
+  finally
+    WebPDataClear(data);
+    if enc <> nil then WebPAnimEncoderDelete(enc);
   end;
-  SetExceptionMask(oldMask);
 end;
 
 constructor TBGRAWriterWebP.Create;

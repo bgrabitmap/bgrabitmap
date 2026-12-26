@@ -3,6 +3,7 @@
 { Implements the writer for the JPEG XL format (relies on external libjxl library).
   Static images are written with the standard writer interface and animations
   can be written with AnimationWrite (see also BGRAAnimatedGif). }
+
 unit BGRAWriteJxl;
 
 {$mode objfpc}{$H+}
@@ -42,7 +43,9 @@ type
     {** Writes an animation of _AFrameCount_ frames. Each frame is provided by
         _AGetFrame_ and must be composed on the whole canvas. _ALoopCount_ is
         the number of times the animation is played (0 for infinite).
-        _AHasAlpha_ specifies if an alpha channel is stored }
+        _AHasAlpha_ specifies if an alpha channel is stored.
+        A frame with a zero duration is a layer of the next frame, so it is
+        not a separate frame when reading the file }
     procedure AnimationWrite(Str: TStream; AWidth, AHeight, AFrameCount,
       ALoopCount: integer; AHasAlpha: boolean; AGetFrame: TJxlGetFrameEvent);
   published
@@ -62,9 +65,21 @@ uses Math,
 
 { Same mapping as JxlEncoderDistanceFromQuality (libjxl 0.9+) }
 function DistanceFromQuality(AQuality: single): single;
+var
+  Mask: TFPUExceptionMask;
 begin
   if Assigned(JxlEncoderDistanceFromQuality) then
-    exit(JxlEncoderDistanceFromQuality(AQuality));
+  begin
+    Mask := JxlEnterLibrary;
+    try
+      result := JxlEncoderDistanceFromQuality(AQuality);
+    except
+      JxlLeaveLibrary(Mask);
+      raise;
+    end;
+    JxlLeaveLibrary(Mask);
+    Exit;
+  end;
   if AQuality >= 100 then result := 0
   else if AQuality >= 30 then result := 0.1 + (100 - AQuality) * 0.09
   else result := 53/3000 * AQuality * AQuality - 23/20 * AQuality + 25;
@@ -133,7 +148,7 @@ var
   nextOut: PByte;
   availOut: SizeUInt;
   status: JxlEncoderStatus;
-  oldMask: TFPUExceptionMask;
+  Mask: TFPUExceptionMask;
   i, x, y, delayMs: integer;
   image: TBGRACustomBitmap;
   psrc: PBGRAPixel;
@@ -151,9 +166,7 @@ begin
     raise exception.Create('No frame defined');
   NeedLibJxl;
 
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
+  Mask := JxlEnterLibrary;
   enc := nil;
   runner := nil;
   try
@@ -277,11 +290,10 @@ begin
       if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
     end;
   except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
+    JxlLeaveLibrary(Mask);
     raise;
   end;
-  SetExceptionMask(oldMask);
+  JxlLeaveLibrary(Mask);
 end;
 
 procedure TBGRAWriterJxl.InternalWrite(Str: TStream; Img: TFPCustomImage);

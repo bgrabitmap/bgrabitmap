@@ -65,7 +65,7 @@ type
 
 implementation
 
-uses Math, libwebp, libwebpdemux,
+uses libwebp, libwebpdemux,
   BGRABitmap; // Ensures BGRABitmapFactory is initialized.
 
 var
@@ -164,7 +164,6 @@ var
   w, h: integer;
   loadInto: TBGRACustomBitmap;
   ok: Boolean;
-  oldMask: TFPUExceptionMask;
 begin
   NeedLibWebP;
   if WebPGetInfo(AData, ASize, @w, @h) = 0 then
@@ -177,30 +176,20 @@ begin
     loadInto := TBGRACustomBitmap(Img)
   else
     loadInto := BGRABitmapFactory.Create(w,h);
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
   try
-    try
-      {$PUSH}{$WARNINGS OFF}
-      if TBGRAPixel_RGBAOrder then
-        ok := WebPDecodeRGBAInto(AData, ASize, loadInto.DataByte, loadInto.RowSize*h, loadInto.RowSize)<>nil
-      else
-        ok := WebPDecodeBGRAInto(AData, ASize, loadInto.DataByte, loadInto.RowSize*h, loadInto.RowSize)<>nil;
-      {$POP}
-      loadInto.InvalidateBitmap;
-      if not ok then raise exception.Create('Error decoding WebP');
-      if loadInto.LineOrder = riloBottomToTop then loadInto.VerticalFlip;
-      if Img <> loadInto then CopyToImage(loadInto, Img);
-    finally
-      if loadInto <> Img then loadInto.Free;
-    end;
-  except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
-    raise;
+    {$PUSH}{$WARNINGS OFF}
+    if TBGRAPixel_RGBAOrder then
+      ok := WebPDecodeRGBAInto(AData, ASize, loadInto.DataByte, loadInto.RowSize*h, loadInto.RowSize)<>nil
+    else
+      ok := WebPDecodeBGRAInto(AData, ASize, loadInto.DataByte, loadInto.RowSize*h, loadInto.RowSize)<>nil;
+    {$POP}
+    loadInto.InvalidateBitmap;
+    if not ok then raise exception.Create('Error decoding WebP');
+    if loadInto.LineOrder = riloBottomToTop then loadInto.VerticalFlip;
+    if Img <> loadInto then CopyToImage(loadInto, Img);
+  finally
+    if loadInto <> Img then loadInto.Free;
   end;
-  SetExceptionMask(oldMask);
 end;
 
 function TBGRAReaderWebP.DecodeAnimation(AData: PByte; ASize: SizeUInt;
@@ -215,7 +204,6 @@ var
   frameCount, y: integer;
   rowSize: SizeUInt;
   target: TBGRACustomBitmap;
-  oldMask: TFPUExceptionMask;
 
   procedure AddFrame(AImage: TBGRACustomBitmap; ADelayMs: integer);
   begin
@@ -253,71 +241,61 @@ begin
   options.use_threads := 0;
   input.bytes := AData;
   input.size := ASize;
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
   dec := nil;
   try
     try
-      try
-        dec := WebPAnimDecoderNew(@input, @options);
-        if dec = nil then
-          raise exception.Create('Error decoding animated WebP (invalid or truncated data)');
-        {$PUSH}{$HINTS OFF}fillchar({%H-}info, sizeof(info), 0);{$POP}
-        if (WebPAnimDecoderGetInfo(dec, @info) = 0) or (info.canvas_width = 0) or
-          (info.canvas_height = 0) or (info.canvas_width > MaxInt div 4) or
-          (info.canvas_height > MaxInt) then
-          raise exception.Create('Invalid animated WebP header');
-        FWidth := info.canvas_width;
-        FHeight := info.canvas_height;
-        FAnimated := true;
-        if info.loop_count > MaxInt then FLoopCount := MaxInt
-          else FLoopCount := info.loop_count;
-        rowSize := SizeUInt(FWidth)*4;
+      dec := WebPAnimDecoderNew(@input, @options);
+      if dec = nil then
+        raise exception.Create('Error decoding animated WebP (invalid or truncated data)');
+      {$PUSH}{$HINTS OFF}fillchar({%H-}info, sizeof(info), 0);{$POP}
+      if (WebPAnimDecoderGetInfo(dec, @info) = 0) or (info.canvas_width = 0) or
+        (info.canvas_height = 0) or (info.canvas_width > MaxInt div 4) or
+        (info.canvas_height > MaxInt) then
+        raise exception.Create('Invalid animated WebP header');
+      FWidth := info.canvas_width;
+      FHeight := info.canvas_height;
+      FAnimated := true;
+      if info.loop_count > MaxInt then FLoopCount := MaxInt
+        else FLoopCount := info.loop_count;
+      rowSize := SizeUInt(FWidth)*4;
 
-        prevTimestamp := 0;
-        while (frameCount < AMaxFrameCount) and (WebPAnimDecoderHasMoreFrames(dec) <> 0) do
+      prevTimestamp := 0;
+      while (frameCount < AMaxFrameCount) and (WebPAnimDecoderHasMoreFrames(dec) <> 0) do
+      begin
+        buf := nil;
+        timestamp := 0;
+        if WebPAnimDecoderGetNext(dec, @buf, @timestamp) = 0 then
+          raise exception.Create('Error decoding WebP animation frame');
+        if (frameCount = 0) and Assigned(AFirstTarget) then
         begin
-          buf := nil;
-          timestamp := 0;
-          if WebPAnimDecoderGetNext(dec, @buf, @timestamp) = 0 then
-            raise exception.Create('Error decoding WebP animation frame');
-          if (frameCount = 0) and Assigned(AFirstTarget) then
-          begin
-            target := AFirstTarget;
-            target.SetSize(FWidth, FHeight);
-          end else
-            target := BGRABitmapFactory.Create(FWidth, FHeight);
-          // the timestamp is the end time of the frame
-          if timestamp > prevTimestamp then
-            AddFrame(target, timestamp - prevTimestamp)
-          else
-            AddFrame(target, 0);
-          prevTimestamp := timestamp;
-          src := buf;
-          for y := 0 to FHeight-1 do
-          begin
-            move(src^, target.ScanLine[y]^, rowSize);
-            inc(src, rowSize);
-          end;
-          target.InvalidateBitmap;
+          target := AFirstTarget;
+          target.SetSize(FWidth, FHeight);
+        end else
+          target := BGRABitmapFactory.Create(FWidth, FHeight);
+        // the timestamp is the end time of the frame
+        if timestamp > prevTimestamp then
+          AddFrame(target, timestamp - prevTimestamp)
+        else
+          AddFrame(target, 0);
+        prevTimestamp := timestamp;
+        src := buf;
+        for y := 0 to FHeight-1 do
+        begin
+          move(src^, target.ScanLine[y]^, rowSize);
+          inc(src, rowSize);
         end;
-        if frameCount = 0 then
-          raise exception.Create('Animated WebP without frames');
-        SetLength(result, frameCount);
-      except
-        FreeFrames;
-        raise;
+        target.InvalidateBitmap;
       end;
-    finally
-      if dec <> nil then WebPAnimDecoderDelete(dec);
+      if frameCount = 0 then
+        raise exception.Create('Animated WebP without frames');
+      SetLength(result, frameCount);
+    except
+      FreeFrames;
+      raise;
     end;
-  except
-    // not in the finally block: on Win64, the unwinding would discard the change
-    SetExceptionMask(oldMask);
-    raise;
+  finally
+    if dec <> nil then WebPAnimDecoderDelete(dec);
   end;
-  SetExceptionMask(oldMask);
 end;
 
 procedure TBGRAReaderWebP.InternalRead(Str: TStream; Img: TFPCustomImage);
