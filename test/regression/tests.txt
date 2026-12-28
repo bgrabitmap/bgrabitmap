@@ -20,6 +20,7 @@ webpanim/test_webpanim.lpr|webp
 webpfactory/test_webpfactory.lpr|webp
 webpfactory/test_webpwritefactory.lpr|webp
 jxl/test_jxl.lpr|jxl
+avif/test_avif.lpr|avif
 coretext/check_mask_clip.lpr|nogui
 coretext/check_coretext.lpr|cocoa
 coretext/check_layout.lpr|cocoa

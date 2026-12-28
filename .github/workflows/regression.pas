@@ -115,9 +115,14 @@ begin
   else raise Exception.Create('No bundled DLL for target CPU '+TargetCPU);
 end;
 
+function IsCodecMode(const AMode: string): boolean;
+begin
+  result := (AMode = 'webp') or (AMode = 'jxl') or (AMode = 'avif');
+end;
+
 function IsCoreMode(const AMode: string): boolean;
 begin
-  result := (AMode = 'core') or (AMode = 'webp') or (AMode = 'jxl');
+  result := (AMode = 'core') or IsCodecMode(AMode);
 end;
 
 procedure CopyRuntime(const ASource, ADest: string);
@@ -137,8 +142,7 @@ var
   args: TStringList;
   success: boolean;
 begin
-  if (AMode <> 'core') and (AMode <> 'nogui') and (AMode <> 'cocoa') and (AMode <> 'webp') and
-     (AMode <> 'jxl') and (AMode <> 'win32') then
+  if not IsCoreMode(AMode) and (AMode <> 'nogui') and (AMode <> 'cocoa') and (AMode <> 'win32') then
     raise Exception.Create('Unknown regression mode: '+AMode);
   source := ExpandFileName(Root+PathDelim+'test'+PathDelim+'regression'+PathDelim+NativePath(ASource));
   if not FileExists(source) then
@@ -167,12 +171,9 @@ begin
   if not ForceDirectories(outputDir) then
     raise Exception.Create('Cannot create '+outputDir);
   {$IFDEF WINDOWS}
-  if AMode = 'webp' then
-    CopyRuntime(Root+PathDelim+'libwebp'+PathDelim+'libwebp'+BundledDllBits+'.dll',
-      outputDir+PathDelim+'libwebp'+BundledDllBits+'.dll');
-  if AMode = 'jxl' then
-    CopyRuntime(Root+PathDelim+'libjxl'+PathDelim+'libjxl'+BundledDllBits+'.dll',
-      outputDir+PathDelim+'libjxl'+BundledDllBits+'.dll');
+  if IsCodecMode(AMode) then
+    CopyRuntime(Root+PathDelim+'lib'+AMode+PathDelim+'lib'+AMode+BundledDllBits+'.dll',
+      outputDir+PathDelim+'lib'+AMode+BundledDllBits+'.dll');
   {$ENDIF}
   args := TStringList.Create;
   try

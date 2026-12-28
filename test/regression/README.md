@@ -26,6 +26,9 @@ its compilation mode:
   required. Linux CI installs libjxl; on Windows the runner copies the bundled
   32/64-bit DLL beside the executable. macOS needs an installed libjxl runtime
   in its standard library search path.
+- `avif`: core compilation with libavif and AV1 encoding and decoding support.
+  Linux CI installs `libavif-dev`. On Windows the runner copies the bundled DLL
+  for the target CPU. On macOS install libavif before running the test.
 - `nogui`: build the adjacent `.lpi` using LCL NoGUI, then run it headlessly.
 - `win32`: build the adjacent `.lpi` using Win32 and run on Windows only.
   The runner reports it as skipped on other systems.
@@ -35,7 +38,7 @@ its compilation mode:
 LCL projects must place the executable beside the project, using the source
 basename (and `.exe` on Windows). Core executables and units go into the build
 directory. LCL tests receive an absolute writable results directory as their
-first argument; core tests receive no arguments, including the `webp` and `jxl` tests. Each program runs with its results directory as cwd,
+first argument; core tests receive no arguments, including the `webp`, `jxl` and `avif` tests. Each program runs with its results directory as cwd,
 so it must not assume that cwd contains the executable or project sources.
 
 The runner saves `build.log`, `run.log` and generated results under
@@ -58,7 +61,7 @@ instantfpc .github/workflows/regression.pas --portable --only=coretext/
 
 Other options: `--root=...`, `--manifest=...`, `--build-dir=...`, `--fpc=...`,
 `--timeout=seconds`. On Windows, the bundled 32-bit or 64-bit DLLs of the
-`webp` and `jxl` modes are chosen from the target CPU of the `--fpc` compiler
+`webp`, `jxl` and `avif` modes are chosen from the target CPU of the `--fpc` compiler
 (`fpc -iTP`), so a 32-bit compiler (for example `ppcross386.exe` of the
 i386-win32 cross add-on) can be tested from a 64-bit runner. Core
 executables and units are built in directories named after the target CPU
