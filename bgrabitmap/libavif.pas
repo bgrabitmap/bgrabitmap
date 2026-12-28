@@ -11,6 +11,8 @@ unit libavif;
 
 interface
 
+uses Math;
+
 var
  AVIF_VERSION, AVIF_VERSION_MAJOR, AVIF_VERSION_MINOR, AVIF_VERSION_PATCH : integer;
 
@@ -27,6 +29,9 @@ const
   {.$define ONLY_USE_VERSION_EQUAL_OR_GREATHER_THAN_1}
 
 {
+  On Windows, copy libavif32.dll or libavif64.dll from the repository's
+  libavif folder beside the executable. The loader also accepts libavif.dll.
+
   For windows there are prebuild dlls in
   https://packages.msys2.org/queue
 
@@ -1634,6 +1639,11 @@ AVIF_API uint32_t avifImagePlaneHeight(const avifImage * image, int channel);
 { either the brand 'avif' or 'avis' (or both), without performing any allocations. }
 {$IFDEF LD}var{$ELSE}function{$ENDIF} avifPeekCompatibleFileType{$IFDEF LD}: function{$ENDIF}(input:PavifROData):avifBool ;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
 
+{** Masks floating-point exceptions for libavif and returns the previous mask. }
+function AvifEnterLibrary: TFPUExceptionMask;
+{** Restore on success and in except before re-raising: on Win64, unwinding
+    can discard a change made in a finally block. }
+procedure AvifLeaveLibrary(const AMask: TFPUExceptionMask);
 function LibAvifLoaded : boolean;
 Function LibAvifLoad(const libfilename:string = ''): boolean; // load the lib
 Procedure LibAvifUnload; // unload and frees the lib from memory : do not forget to call it before close application.
@@ -1643,6 +1653,21 @@ implementation
 
 uses
     SysUtils, Classes, DynLibs{$ifdef linux}, linuxlib{$endif}{$ifdef darwin}, darwinlib{$endif};
+{$ENDIF}
+
+function AvifEnterLibrary: TFPUExceptionMask;
+begin
+  Result := GetExceptionMask;
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
+                    exOverflow, exUnderflow, exPrecision]);
+end;
+
+procedure AvifLeaveLibrary(const AMask: TFPUExceptionMask);
+begin
+  SetExceptionMask(AMask);
+end;
+
+{$IFDEF LOAD_DYNAMICALLY}
 var
   LibAvifHandle: TLibHandle = dynlibs.NilHandle; // this will hold our handle for the lib; it functions nicely as a mutli-lib prevention unit as well...
   LibAvifRefCount : LongWord = 0;  // Reference counter
@@ -1669,16 +1694,23 @@ begin
 end;
 
 Function LibAvifLoad (const libfilename:string) :boolean;
+{$ifdef windows}
+const
+  ArchFilename = {$ifdef win64}'libavif64.dll'{$else}'libavif32.dll'{$endif};
+{$endif}
 var
   thelib: string;
+  Mask: TFPUExceptionMask;
 begin
   Result := False;
   if LibAvifHandle<>0 then
   begin
    Inc(LibAvifRefCount);
-   result:=true {is it already there ?}
-  end else
-  begin {go & load the library}
+   result:=true; {is it already there ?}
+   exit;
+  end;
+  Mask := AvifEnterLibrary;
+  try {go & load the library}
     if libfilename <> '' then
     begin
       thelib := libfilename;
@@ -1687,12 +1719,20 @@ begin
       LibAvifHandle := DynLibs.SafeLoadLibrary(libfilename); // obtain the handle we want
     end else
     begin
+      {$ifdef windows}
+      // Prefer the bundled DLL, then try the original name for existing applications.
+      thelib := ExtractFilePath(ParamStr(0));
+      LibAvifHandle := DynLibs.SafeLoadLibrary(thelib + ArchFilename);
+      if LibAvifHandle = DynLibs.NilHandle then
+        LibAvifHandle := DynLibs.SafeLoadLibrary(thelib + LibAvifFilename);
+      {$else}
       {$ifdef linux}thelib := FindLinuxLibrary(LibAvifFilename);{$else}
       {$ifdef darwin}thelib := FindDarwinLibrary(LibAvifFilename);{$else}
       thelib := ExtractFilePath(ParamStr(0)) + DirectorySeparator + LibAvifFilename;
       {$endif}{$endif}
       if thelib <> '' then
         LibAvifHandle := DynLibs.SafeLoadLibrary(thelib); // obtain the handle we want
+      {$endif}
     end;
     if LibAvifHandle <> DynLibs.NilHandle then
     begin {now we tie the functions to the VARs from above}
@@ -1778,10 +1818,16 @@ begin
     end;
     Result := LibAvifLoaded;
     LibAvifRefCount:=1;
+  except
+    AvifLeaveLibrary(Mask);
+    raise;
   end;
+  AvifLeaveLibrary(Mask);
 end;
 
 Procedure LibAvifUnload;
+var
+  Mask: TFPUExceptionMask;
 begin
   // < Reference counting
   if LibAvifRefCount > 0 then
@@ -1791,7 +1837,14 @@ begin
   // >
   if LibAvifLoaded then
   begin
-    DynLibs.UnloadLibrary(LibAvifHandle);
+    Mask := AvifEnterLibrary;
+    try
+      DynLibs.UnloadLibrary(LibAvifHandle);
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
     LibAvifHandle:=DynLibs.NilHandle;
   end;
 end;
