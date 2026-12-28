@@ -61,10 +61,8 @@ See the [WebP build instructions](../dev/makeDLLs/README-webp.md) to build the D
 - **Compiler**: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (Clang/LLD and mingw-w64, UCRT variant).
 - **Options**: CMake Release build. The static libraries are linked into one DLL, without the command-line tools.
 - **Exports**: every public function of libwebp, libwebpdemux, libwebpmux and libsharpyuv.
-- **Requirements**: only `KERNEL32.dll` and the Universal C Runtime (UCRT), included in Windows 10 and later. The Visual C++ Redistributable is not needed.
+- **Requirements**: only `KERNEL32.dll` and the Universal C Runtime (UCRT), included in Windows 10 and later. On Windows 7, 8 and 8.1 the UCRT comes with [update KB2999226](https://support.microsoft.com/help/2999226). The Visual C++ Redistributable is not needed.
 - **Signature**: the DLLs are not signed (Authenticode).
-
-The version of the library is given in the history of this folder: `git log -- libwebp`.
 
 ## 📄 Licenses
 
