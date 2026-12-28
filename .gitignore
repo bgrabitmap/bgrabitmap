@@ -46,3 +46,9 @@ use/*/
 
 # Local/CI regression compiler output and results
 /.regression-build/
+
+# Archives and build output of the Windows DLL scripts
+/dev/makeDLLs/build/
+/dev/makeDLLs/compiler/
+/dev/makeDLLs/dist/
+/dev/makeDLLs/source/
