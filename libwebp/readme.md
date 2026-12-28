@@ -17,7 +17,7 @@ The architecture is the one of the program, not of Windows: a 32-bit program nee
 
 Put `libwebp64.dll` (or `libwebp32.dll` for a 32-bit program) beside your executable, without renaming it.
 
-BGRABitmap loads it automatically when reading or writing a WebP image, still or animated. For still images only, `libwebp.dll` is tried as well if it is not found.
+BGRABitmap loads it automatically when reading or writing a WebP image, still or animated. If the bundled DLL cannot be loaded, `libwebp.dll` is tried for both still and animated images.
 
 To use another build of libwebp, set `LibWebPFilename` (unit `libwebp`) before loading or saving any WebP image. It is used for animations as well. If the build is made of separate DLLs, set the three names, and take the three DLLs from the same build:
 

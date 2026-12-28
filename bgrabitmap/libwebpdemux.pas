@@ -153,7 +153,7 @@ begin
   {$IF defined(WINDOWS)}
   // the DLL provided in the libwebp folder of the repository contains libwebp,
   // libwebpdemux and libwebpmux
-  result := [LibWebPFilename];
+  result := [LibWebPFilename, AlternateLibWebPFilename];
   {$ELSEIF defined(DARWIN)}
   result := ['/opt/homebrew/lib/libwebpdemux.dylib',
              '/usr/local/lib/libwebpdemux.dylib',
