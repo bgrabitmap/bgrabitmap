@@ -1,17 +1,15 @@
 # WebP DLLs for BGRABitmap
 
-This folder provides precompiled DLLs of the official [libwebp](https://chromium.googlesource.com/webm/libwebp) C library (version 1.6.0) to read and write WebP images, still or animated. The actual WebP reader/writer integration is handled by [BGRABitmap](https://github.com/bgrabitmap/bgrabitmap).
+This folder provides precompiled DLLs of the official [libwebp](https://chromium.googlesource.com/webm/libwebp) C library to read and write WebP images, still or animated. The WebP reader/writer integration is handled by [BGRABitmap](https://github.com/bgrabitmap/bgrabitmap).
 
 ## 📦 Included files
 
-- `libwebp32.dll`: libwebp 1.6.0 for 32-bit programs
-- `libwebp64.dll`: libwebp 1.6.0 for 64-bit programs
-- `BUILD-INFO.txt`: source, toolchain, options and SHA-256 of the build.
-- `LICENSE.*.txt` and `PATENTS.libwebp.txt`: licenses, listed below.
-
-Each DLL is self-contained: `libwebp`, `libwebpdemux` (reading animations), `libwebpmux` (writing animations) and `libsharpyuv` are linked together.
+- `libwebp32.dll`: for 32-bit programs
+- `libwebp64.dll`: for 64-bit programs
 
 The architecture is the one of the program, not of Windows: a 32-bit program needs `libwebp32.dll` even on 64-bit Windows.
+
+Each DLL is self-contained: `libwebp`, `libwebpdemux` (reading animations), `libwebpmux` (writing animations) and `libsharpyuv` are linked together.
 
 ## 💡 Usage
 
@@ -30,10 +28,6 @@ LibWebPMuxFilename := 'libwebpmux.dll';     // unit libwebpmux, to write animati
 ## 🔄 Upgrading from version 1.0.3
 
 The DLLs formerly provided here, with the same names, were version 1.0.3 of libwebp. Replace them in your programs: versions before 1.3.2 are affected by [CVE-2023-4863](https://nvd.nist.gov/vuln/detail/CVE-2023-4863), a heap buffer overflow when reading a malicious WebP image. The former DLLs do not support animations either.
-
-## 🔧 Dependencies
-
-The only requirement is the Universal C Runtime (UCRT), included in Windows 10 and later. The Visual C++ Redistributable is not needed.
 
 ## 🧪 Error handling example (Free Pascal / Lazarus)
 
@@ -59,13 +53,22 @@ begin
 end;
 ```
 
+## 🔧 How the DLLs are built
+
+See the [WebP build instructions](../dev/makeDLLs/README-webp.md) to build the DLLs from source.
+
+- **Source**: official [libwebp releases](https://storage.googleapis.com/downloads.webmproject.org/releases/webp/index.html), unmodified.
+- **Compiler**: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (Clang/LLD and mingw-w64, UCRT variant).
+- **Options**: CMake Release build. The static libraries are linked into one DLL, without the command-line tools.
+- **Exports**: every public function of libwebp, libwebpdemux, libwebpmux and libsharpyuv.
+- **Requirements**: only `KERNEL32.dll` and the Universal C Runtime (UCRT), included in Windows 10 and later. The Visual C++ Redistributable is not needed.
+- **Signature**: the DLLs are not signed (Authenticode).
+
+The version of the library is given in the history of this folder: `git log -- libwebp`.
+
 ## 📄 Licenses
 
-Keep these files with the DLLs when you distribute them:
-
-- libwebp, libwebpdemux, libwebpmux and libsharpyuv: [LICENSE](LICENSE.libwebp.txt), [PATENTS](PATENTS.libwebp.txt)
-- mingw-w64 runtime: [LICENSE](LICENSE.mingw-w64-runtime.txt)
-- LLVM: [project license](LICENSE.llvm.txt) and the [compiler-rt notice](LICENSE.llvm-compiler-rt.txt)
+The `.txt` files are the licenses and patent notices of the components linked into the DLLs: libwebp, the mingw-w64 runtime and LLVM. Keep them with the DLLs when you distribute them.
 
 ## 🐧 Other systems
 

@@ -1,24 +1,15 @@
 # JPEG XL DLLs for BGRABitmap
 
-This folder provides precompiled DLLs to read and write JPEG XL images on
-Windows. They are builds of the [libjxl](https://github.com/libjxl/libjxl) C library. The JPEG XL reader/writer integration is handled by
-[BGRABitmap](https://github.com/bgrabitmap/bgrabitmap) (units `libjxl`,
-`BGRAReadJxl`, `BGRAWriteJxl` and `BGRAAnimatedGif` for animations).
+This folder provides precompiled DLLs of the official [libjxl](https://github.com/libjxl/libjxl) C library to read and write JPEG XL images, still or animated. The JPEG XL reader/writer integration is handled by [BGRABitmap](https://github.com/bgrabitmap/bgrabitmap) (units `libjxl`, `BGRAReadJxl`, `BGRAWriteJxl` and `BGRAAnimatedGif` for animations).
 
 ## 📦 Included files
 
-- `libjxl32.dll`: libjxl 0.13.0 for 32-bit programs
-- `libjxl64.dll`: libjxl 0.13.0 for 64-bit programs
-- `BUILD-INFO.txt`: source commits, toolchain, options and SHA-256 of the build.
-- `LICENSE.*.txt` and `PATENTS.libjxl.txt`: licenses, listed below.
+- `libjxl32.dll`: for 32-bit programs
+- `libjxl64.dll`: for 64-bit programs
 
-Each DLL is self-contained: `jxl`, `jxl_cms` and `jxl_threads` are linked
-together with their dependencies (Brotli, Highway, skcms). The Visual C++
-Redistributable is not needed. The only requirement is the Universal C Runtime
-(UCRT), included in Windows 10 and later.
+The architecture is the one of the program, not of Windows: a 32-bit program needs `libjxl32.dll` even on 64-bit Windows.
 
-The architecture is the one of the program, not of Windows: a 32-bit program
-needs `libjxl32.dll` even on 64-bit Windows.
+Each DLL is self-contained: `jxl`, `jxl_cms` and `jxl_threads` are linked together with their dependencies (Brotli, Highway, skcms).
 
 ## 💡 Usage
 
@@ -45,16 +36,22 @@ original color space without conversion: an image with another profile
 the behavior of libjxl when no color management system is set. Lossy HDR images
 are converted to sRGB but without tone mapping, so they can look dark.
 
+## 🔧 How the DLLs are built
+
+See the [JPEG XL build instructions](../dev/makeDLLs/README-jxl.md) to build the DLLs from source.
+
+- **Source**: official [libjxl releases](https://github.com/libjxl/libjxl/releases), with the versions of Brotli, Highway and skcms required by libjxl, unmodified.
+- **Compiler**: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (Clang/LLD and mingw-w64, UCRT variant).
+- **Options**: CMake Release build. The static libraries are linked into one DLL, without the command-line tools. Color management uses skcms.
+- **Exports**: every function of the official `jxl.dll`, `jxl_cms.dll` and `jxl_threads.dll`.
+- **Requirements**: only `KERNEL32.dll` and the Universal C Runtime (UCRT), included in Windows 10 and later. The Visual C++ Redistributable is not needed.
+- **Signature**: the DLLs are not signed (Authenticode).
+
+The version of the library is given in the history of this folder: `git log -- libjxl`.
+
 ## 📄 Licenses
 
-Keep these files with the DLLs when you distribute them:
-
-- libjxl: [LICENSE](LICENSE.libjxl.txt), [PATENTS](PATENTS.libjxl.txt)
-- Brotli: [LICENSE](LICENSE.brotli.txt)
-- Highway: [Apache 2.0](LICENSE.highway.txt), with [BSD 3-Clause](LICENSE.highway-bsd3.txt) also supplied for dual-licensed files
-- skcms: [LICENSE](LICENSE.skcms.txt)
-- mingw-w64 runtime: [LICENSE](LICENSE.mingw-w64-runtime.txt)
-- LLVM: [project license](LICENSE.llvm.txt) and the component notices for [compiler-rt](LICENSE.llvm-compiler-rt.txt), [libc++](LICENSE.llvm-libcxx.txt), [libc++abi](LICENSE.llvm-libcxxabi.txt) and [libunwind](LICENSE.llvm-libunwind.txt)
+The `.txt` files are the licenses and patent notices of the components linked into the DLLs: libjxl, Brotli, Highway (Apache 2.0, or BSD 3-Clause for dual-licensed files), skcms, the mingw-w64 runtime and LLVM. Keep them with the DLLs when you distribute them.
 
 ## 🐧 Other systems
 
