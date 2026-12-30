@@ -16,6 +16,7 @@ tiffjpeg/test_tiffjpeg.lpr|nogui
 tiffjpeg/test_tiffjpeg_generic.lpr|nogui
 svguse/test_svguse.lpr|core
 webploader/test_webploader.lpr|webp
+webpanim/test_webpanim.lpr|webp
 webpfactory/test_webpfactory.lpr|webp
 webpfactory/test_webpwritefactory.lpr|webp
 jxl/test_jxl.lpr|jxl

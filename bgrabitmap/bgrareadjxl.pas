@@ -7,7 +7,11 @@
   Color space: lossy images (XYB-encoded) are converted to sRGB by the decoder.
   Lossless images are returned in their original color space without
   conversion, so an image with another profile (Display P3, ICC profile, HDR)
-  is not displayed with the right colors. }
+  is not displayed with the right colors. This is the behavior of libjxl when
+  no color management system is set (see JxlDecoderSetOutputColorProfile).
+  Lossy HDR images are converted to sRGB but without tone mapping, so they can
+  look dark. }
+
 unit BGRAReadJxl;
 
 {$mode objfpc}{$H+}
@@ -112,7 +116,7 @@ var
   frameCount, delayMs: integer;
   delayFloat: double;
   target: TBGRACustomBitmap;
-  oldMask: TFPUExceptionMask;
+  Mask: TFPUExceptionMask;
 
   procedure AddFrame(AImage: TBGRACustomBitmap; ADelayMs: integer);
   begin
@@ -156,125 +160,128 @@ begin
   delayMs := 0;
   FillChar({%H-}info, sizeof(info), 0);
 
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
+  Mask := JxlEnterLibrary;
   dec := nil;
   runner := nil;
   try
     try
-      dec := JxlDecoderCreate(nil);
-      if dec = nil then raise exception.Create('Cannot create JPEG XL decoder');
-      if LibJxlThreadsAvailable and Assigned(JxlDecoderSetParallelRunner) then
-      begin
-        runner := JxlThreadParallelRunnerCreate(nil, JxlThreadParallelRunnerDefaultNumWorkerThreads());
-        if runner <> nil then
-          JxlDecoderSetParallelRunner(dec, JxlThreadParallelRunner, runner);
-      end;
-      if JxlDecoderSubscribeEvents(dec, JXL_DEC_BASIC_INFO or JXL_DEC_COLOR_ENCODING or
-        JXL_DEC_FRAME or JXL_DEC_FULL_IMAGE) <> JXL_DEC_SUCCESS then
-        raise exception.Create('Cannot subscribe to JPEG XL decoder events');
-      JxlDecoderSetUnpremultiplyAlpha(dec, JXL_TRUE);
-      // frames are composed on the whole canvas
-      JxlDecoderSetCoalescing(dec, JXL_TRUE);
-      if JxlDecoderSetInput(dec, @data[0], length(data)) <> JXL_DEC_SUCCESS then
-        raise exception.Create('Cannot set JPEG XL decoder input');
-      // the input is not closed: when the data is truncated, the decoder then
-      // returns JXL_DEC_NEED_MORE_INPUT instead of JXL_DEC_ERROR, so that the
-      // frames already decoded can be kept
-
-      repeat
-        status := JxlDecoderProcessInput(dec);
-        case status of
-          JXL_DEC_BASIC_INFO:
-            begin
-              if JxlDecoderGetBasicInfo(dec, @info) <> JXL_DEC_SUCCESS then
-                raise exception.Create('Cannot read JPEG XL header');
-              // orientation is applied by the decoder, which gives the oriented size
-              FWidth := info.xsize;
-              FHeight := info.ysize;
-              FAnimated := info.have_animation <> JXL_FALSE;
-              if FAnimated then
-                FLoopCount := min(info.animation.num_loops, MaxInt);
-            end;
-
-          JXL_DEC_COLOR_ENCODING:
-            begin
-              // ask for sRGB output (only effective for XYB-encoded images)
-              JxlColorEncodingSetToSRGB(@colorEncoding, JXL_FALSE);
-              JxlDecoderSetPreferredColorProfile(dec, @colorEncoding);
-            end;
-
-          JXL_DEC_FRAME:
-            begin
-              if JxlDecoderGetFrameHeader(dec, @frameHeader) <> JXL_DEC_SUCCESS then
-                raise exception.Create('Cannot read JPEG XL frame header');
-              if FAnimated and (info.animation.tps_numerator <> 0) then
-              begin
-                // computed as a float and limited, a very long duration cannot overflow
-                delayFloat := frameHeader.duration * 1000.0 *
-                  info.animation.tps_denominator / info.animation.tps_numerator;
-                if delayFloat >= MaxInt then delayMs := MaxInt
-                else delayMs := round(delayFloat);
-              end
-              else
-                delayMs := 0;
-            end;
-
-          JXL_DEC_NEED_IMAGE_OUT_BUFFER:
-            begin
-              if JxlDecoderImageOutBufferSize(dec, @pixelFormat, @bufferSize) <> JXL_DEC_SUCCESS then
-                raise exception.Create('Cannot determine JPEG XL output buffer size');
-              if (frameCount = 0) and Assigned(AFirstTarget) then
-                target := AFirstTarget
-              else
-                target := BGRABitmapFactory.Create;
-              target.SetSize(FWidth, FHeight);
-              if (target.RowSize <> FWidth * sizeof(TBGRAPixel)) or
-                 (bufferSize <> SizeUInt(target.RowSize) * SizeUInt(FHeight)) then
-                raise exception.Create('Unexpected JPEG XL output buffer size');
-              if JxlDecoderSetImageOutBuffer(dec, @pixelFormat, target.DataByte, bufferSize) <> JXL_DEC_SUCCESS then
-                raise exception.Create('Cannot set JPEG XL output buffer');
-            end;
-
-          JXL_DEC_FULL_IMAGE:
-            if Assigned(target) then
-            begin
-              // output is RGBA from top to bottom
-              {$PUSH}{$WARNINGS OFF}
-              if not TBGRAPixel_RGBAOrder then target.SwapRedBlue;
-              {$POP}
-              if target.LineOrder = riloBottomToTop then target.VerticalFlip;
-              target.InvalidateBitmap;
-              AddFrame(target, delayMs);
-              target := nil;
-              if frameCount >= AMaxFrameCount then break;
-            end;
-
-          JXL_DEC_SUCCESS: break;
-
-          JXL_DEC_NEED_MORE_INPUT:
-            if frameCount > 0 then break // truncated file, keep the frames read so far
-            else raise exception.Create('Unexpected end of JPEG XL data');
-
-          else
-            raise exception.Create('Error decoding JPEG XL (status ' + IntToStr(status) + ')');
+      try
+        dec := JxlDecoderCreate(nil);
+        if dec = nil then raise exception.Create('Cannot create JPEG XL decoder');
+        if LibJxlThreadsAvailable and Assigned(JxlDecoderSetParallelRunner) then
+        begin
+          runner := JxlThreadParallelRunnerCreate(nil, JxlThreadParallelRunnerDefaultNumWorkerThreads());
+          if runner <> nil then
+            JxlDecoderSetParallelRunner(dec, JxlThreadParallelRunner, runner);
         end;
-      until false;
-      if frameCount = 0 then
-        raise exception.Create('No frame found in JPEG XL data');
-      SetLength(result, frameCount);
-    except
-      FreeFrames;
-      raise;
+        if JxlDecoderSubscribeEvents(dec, JXL_DEC_BASIC_INFO or JXL_DEC_COLOR_ENCODING or
+          JXL_DEC_FRAME or JXL_DEC_FULL_IMAGE) <> JXL_DEC_SUCCESS then
+          raise exception.Create('Cannot subscribe to JPEG XL decoder events');
+        JxlDecoderSetUnpremultiplyAlpha(dec, JXL_TRUE);
+        // frames are composed on the whole canvas
+        JxlDecoderSetCoalescing(dec, JXL_TRUE);
+        if JxlDecoderSetInput(dec, @data[0], length(data)) <> JXL_DEC_SUCCESS then
+          raise exception.Create('Cannot set JPEG XL decoder input');
+        // the input is not closed: when the data is truncated, the decoder then
+        // returns JXL_DEC_NEED_MORE_INPUT instead of JXL_DEC_ERROR, so that the
+        // frames already decoded can be kept
+
+        repeat
+          status := JxlDecoderProcessInput(dec);
+          case status of
+            JXL_DEC_BASIC_INFO:
+              begin
+                if JxlDecoderGetBasicInfo(dec, @info) <> JXL_DEC_SUCCESS then
+                  raise exception.Create('Cannot read JPEG XL header');
+                // orientation is applied by the decoder, which gives the oriented size
+                FWidth := info.xsize;
+                FHeight := info.ysize;
+                FAnimated := info.have_animation <> JXL_FALSE;
+                if FAnimated then
+                  FLoopCount := min(info.animation.num_loops, MaxInt);
+              end;
+
+            JXL_DEC_COLOR_ENCODING:
+              begin
+                // ask for sRGB output (only effective for XYB-encoded images)
+                JxlColorEncodingSetToSRGB(@colorEncoding, JXL_FALSE);
+                JxlDecoderSetPreferredColorProfile(dec, @colorEncoding);
+              end;
+
+            JXL_DEC_FRAME:
+              begin
+                if JxlDecoderGetFrameHeader(dec, @frameHeader) <> JXL_DEC_SUCCESS then
+                  raise exception.Create('Cannot read JPEG XL frame header');
+                if FAnimated and (info.animation.tps_numerator <> 0) then
+                begin
+                  // computed as a float and limited, a very long duration cannot overflow
+                  delayFloat := frameHeader.duration * 1000.0 *
+                    info.animation.tps_denominator / info.animation.tps_numerator;
+                  if delayFloat >= MaxInt then delayMs := MaxInt
+                  else delayMs := round(delayFloat);
+                end
+                else
+                  delayMs := 0;
+              end;
+
+            JXL_DEC_NEED_IMAGE_OUT_BUFFER:
+              begin
+                if JxlDecoderImageOutBufferSize(dec, @pixelFormat, @bufferSize) <> JXL_DEC_SUCCESS then
+                  raise exception.Create('Cannot determine JPEG XL output buffer size');
+                if (frameCount = 0) and Assigned(AFirstTarget) then
+                  target := AFirstTarget
+                else
+                  target := BGRABitmapFactory.Create;
+                target.SetSize(FWidth, FHeight);
+                if (target.RowSize <> FWidth * sizeof(TBGRAPixel)) or
+                   (bufferSize <> SizeUInt(target.RowSize) * SizeUInt(FHeight)) then
+                  raise exception.Create('Unexpected JPEG XL output buffer size');
+                if JxlDecoderSetImageOutBuffer(dec, @pixelFormat, target.DataByte, bufferSize) <> JXL_DEC_SUCCESS then
+                  raise exception.Create('Cannot set JPEG XL output buffer');
+              end;
+
+            JXL_DEC_FULL_IMAGE:
+              if Assigned(target) then
+              begin
+                // output is RGBA from top to bottom
+                {$PUSH}{$WARNINGS OFF}
+                if not TBGRAPixel_RGBAOrder then target.SwapRedBlue;
+                {$POP}
+                if target.LineOrder = riloBottomToTop then target.VerticalFlip;
+                target.InvalidateBitmap;
+                AddFrame(target, delayMs);
+                target := nil;
+                if frameCount >= AMaxFrameCount then break;
+              end;
+
+            JXL_DEC_SUCCESS: break;
+
+            JXL_DEC_NEED_MORE_INPUT:
+              if frameCount > 0 then break // truncated file, keep the frames read so far
+              else raise exception.Create('Unexpected end of JPEG XL data');
+
+            else
+              raise exception.Create('Error decoding JPEG XL (status ' + IntToStr(status) + ')');
+          end;
+        until false;
+        if frameCount = 0 then
+          raise exception.Create('No frame found in JPEG XL data');
+        SetLength(result, frameCount);
+      except
+        FreeFrames;
+        raise;
+      end;
+    finally
+      if dec <> nil then JxlDecoderDestroy(dec);
+      // An incomplete frame has not been transferred to the result array.
+      if target <> AFirstTarget then target.Free;
+      if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
     end;
-  finally
-    if dec <> nil then JxlDecoderDestroy(dec);
-    // An incomplete frame has not been transferred to the result array.
-    if target <> AFirstTarget then target.Free;
-    if runner <> nil then JxlThreadParallelRunnerDestroy(runner);
-    SetExceptionMask(oldMask);
+  except
+    JxlLeaveLibrary(Mask);
+    raise;
   end;
+  JxlLeaveLibrary(Mask);
 end;
 
 procedure TBGRAReaderJxl.InternalRead(Str: TStream; Img: TFPCustomImage);
@@ -333,31 +340,35 @@ var
   data: TBytes;
   dec: PJxlDecoder;
   info: JxlBasicInfo;
-  oldMask: TFPUExceptionMask;
+  Mask: TFPUExceptionMask;
 begin
   result := Point(0, 0);
   NeedLibJxl;
   data := ReadRemaining(Str);
   if length(data) = 0 then exit;
-  oldMask := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
-  dec := JxlDecoderCreate(nil);
+  Mask := JxlEnterLibrary;
+  dec := nil;
   try
-    if dec = nil then exit;
-    if (JxlDecoderSubscribeEvents(dec, JXL_DEC_BASIC_INFO) = JXL_DEC_SUCCESS) and
-       (JxlDecoderSetInput(dec, @data[0], length(data)) = JXL_DEC_SUCCESS) then
-    begin
-      JxlDecoderCloseInput(dec);
-      if (JxlDecoderProcessInput(dec) = JXL_DEC_BASIC_INFO) and
-         (JxlDecoderGetBasicInfo(dec, @info) = JXL_DEC_SUCCESS) then
-        // oriented size
-        result := Point(info.xsize, info.ysize);
+    dec := JxlDecoderCreate(nil);
+    try
+      if (dec <> nil) and
+         (JxlDecoderSubscribeEvents(dec, JXL_DEC_BASIC_INFO) = JXL_DEC_SUCCESS) and
+         (JxlDecoderSetInput(dec, @data[0], length(data)) = JXL_DEC_SUCCESS) then
+      begin
+        JxlDecoderCloseInput(dec);
+        if (JxlDecoderProcessInput(dec) = JXL_DEC_BASIC_INFO) and
+           (JxlDecoderGetBasicInfo(dec, @info) = JXL_DEC_SUCCESS) then
+          // oriented size
+          result := Point(info.xsize, info.ysize);
+      end;
+    finally
+      if dec <> nil then JxlDecoderDestroy(dec);
     end;
-  finally
-    if dec <> nil then JxlDecoderDestroy(dec);
-    SetExceptionMask(oldMask);
+  except
+    JxlLeaveLibrary(Mask);
+    raise;
   end;
+  JxlLeaveLibrary(Mask);
 end;
 
 function TBGRAReaderJxl.ReadFrames(Str: TStream; AMaxFrameCount: integer): TJxlFrameArray;

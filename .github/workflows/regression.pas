@@ -8,6 +8,7 @@ var
   TestTimeout: QWord = 120000;
   PortableOnly: boolean = false;
   Passed, Failed, Skipped, Selected: integer;
+  FPCTargetCPU: string = '';
 
 function Option(const AName, ADefault: string): string;
 var i: integer; prefix: string;
@@ -90,6 +91,35 @@ begin
   end;
 end;
 
+{ Target CPU of the compiler given by --fpc, which can differ from the CPU
+  of this runner (for example a 32-bit cross compiler on 64-bit Windows). }
+function TargetCPU: string;
+begin
+  if FPCTargetCPU = '' then
+  begin
+    if not RunCommand(FPC,['-iTP'],FPCTargetCPU,[poStderrToOutPut]) then
+      raise Exception.Create('Cannot query the target CPU of '+FPC);
+    FPCTargetCPU := LowerCase(Trim(FPCTargetCPU));
+    if (FPCTargetCPU = '') or (Pos(' ',FPCTargetCPU) > 0) then
+      raise Exception.Create('Unexpected target CPU from '+FPC+': '+FPCTargetCPU);
+    WriteLn('Target CPU of ',FPC,': ',FPCTargetCPU);
+  end;
+  result := FPCTargetCPU;
+end;
+
+{ Suffix of the bundled Windows DLLs ('32' or '64') for the target of --fpc }
+function BundledDllBits: string;
+begin
+  if TargetCPU = 'i386' then result := '32'
+  else if TargetCPU = 'x86_64' then result := '64'
+  else raise Exception.Create('No bundled DLL for target CPU '+TargetCPU);
+end;
+
+function IsCoreMode(const AMode: string): boolean;
+begin
+  result := (AMode = 'core') or (AMode = 'webp') or (AMode = 'jxl');
+end;
+
 procedure CopyRuntime(const ASource, ADest: string);
 var source, dest: TFileStream;
 begin
@@ -128,36 +158,28 @@ begin
     exit;
   end;
   {$ENDIF}
-  {$IFDEF WINDOWS}
-  { only the 64-bit libjxl DLL is provided in the repository }
-  if (AMode = 'jxl') and not FileExists(Root+PathDelim+'libjxl'+PathDelim+
-    {$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF}) then
-  begin
-    WriteLn('SKIP: ',ASource,' requires libjxl\',{$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF});
-    Inc(Skipped);
-    exit;
-  end;
-  {$ENDIF}
   name := ChangeFileExt(ExtractFileName(source),'');
-  outputDir := BuildDir+PathDelim+AMode+PathDelim+name;
+  // core executables and units are separated by target CPU of --fpc
+  if IsCoreMode(AMode) then
+    outputDir := BuildDir+PathDelim+AMode+'-'+TargetCPU+PathDelim+name
+  else
+    outputDir := BuildDir+PathDelim+AMode+PathDelim+name;
   if not ForceDirectories(outputDir) then
     raise Exception.Create('Cannot create '+outputDir);
   {$IFDEF WINDOWS}
   if AMode = 'webp' then
-    CopyRuntime(Root+PathDelim+'libwebp'+PathDelim+
-      {$IFDEF CPU64}'libwebp64.dll'{$ELSE}'libwebp32.dll'{$ENDIF},
-      outputDir+PathDelim+{$IFDEF CPU64}'libwebp64.dll'{$ELSE}'libwebp32.dll'{$ENDIF});
+    CopyRuntime(Root+PathDelim+'libwebp'+PathDelim+'libwebp'+BundledDllBits+'.dll',
+      outputDir+PathDelim+'libwebp'+BundledDllBits+'.dll');
   if AMode = 'jxl' then
-    CopyRuntime(Root+PathDelim+'libjxl'+PathDelim+
-      {$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF},
-      outputDir+PathDelim+{$IFDEF CPU64}'jxl64.dll'{$ELSE}'jxl32.dll'{$ENDIF});
+    CopyRuntime(Root+PathDelim+'libjxl'+PathDelim+'libjxl'+BundledDllBits+'.dll',
+      outputDir+PathDelim+'libjxl'+BundledDllBits+'.dll');
   {$ENDIF}
   args := TStringList.Create;
   try
     WriteLn('BUILD [',AMode,']: ',ASource);
-    if (AMode = 'core') or (AMode = 'webp') or (AMode = 'jxl') then
+    if IsCoreMode(AMode) then
     begin
-      unitsDir := BuildDir+PathDelim+'core'+PathDelim+'units';
+      unitsDir := BuildDir+PathDelim+'core-'+TargetCPU+PathDelim+'units';
       if not ForceDirectories(unitsDir) then
         raise Exception.Create('Cannot create '+unitsDir);
       executable := outputDir+PathDelim+name+{$IFDEF WINDOWS}'.exe'{$ELSE}''{$ENDIF};
@@ -185,7 +207,7 @@ begin
     begin
       WriteLn('RUN: ',ASource);
       args.Clear;
-      if (AMode <> 'core') and (AMode <> 'webp') and (AMode <> 'jxl') then args.Add(outputDir);
+      if not IsCoreMode(AMode) then args.Add(outputDir);
       success := Execute(executable,args,outputDir,outputDir+PathDelim+'run.log',TestTimeout);
     end;
     if success then

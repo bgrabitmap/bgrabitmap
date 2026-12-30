@@ -32,7 +32,8 @@ uses
   linuxlib, BGRAReadWebP, BGRAWriteWebP, BGRAClasses, avifbgra, libavif, 
   BGRAWriteAvif, BGRAReadAvif, darwinlib, BGRAWriteJpeg, BGRAWriteBMP, 
   BGRAWritePCX, BGRAPapers, BGRAPNGComn, BGRACustomTextFX, BGRAPDF, 
-  BGRAReadPNM, BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl;
+  BGRAReadPNM, BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux,
+  libwebpmux;
 
 implementation
 

@@ -16,15 +16,16 @@ Run from the repository root. `tests.txt` explicitly registers each source and
 its compilation mode:
 
 - `core`: FPC with `BGRABITMAP_CORE`, no LCL or display required.
-- `webp`: the same core compilation, with a libwebp runtime required. Linux CI
-  installs libwebp; on Windows the runner copies the bundled 32/64-bit DLL
-  beside the executable, retaining the normal automatic-loading test. macOS
-  needs an installed libwebp runtime in its standard library search path.
+- `webp`: the same core compilation, with a libwebp runtime required, including
+  libwebpdemux and libwebpmux for animations. Linux CI installs libwebp; on
+  Windows the runner copies the bundled 32/64-bit DLL, which contains the three
+  libraries, beside the executable, retaining the normal automatic-loading
+  test. macOS needs an installed libwebp runtime in its standard library search
+  path.
 - `jxl`: the same core compilation, with a libjxl runtime (0.7 or later)
   required. Linux CI installs libjxl; on Windows the runner copies the bundled
-  64-bit DLL (`libjxl/jxl64.dll`) beside the executable (a 32-bit run reports
-  the test as skipped, as the repository has no self-contained 32-bit DLL). macOS needs an installed
-  libjxl runtime in its standard library search path.
+  32/64-bit DLL beside the executable. macOS needs an installed libjxl runtime
+  in its standard library search path.
 - `nogui`: build the adjacent `.lpi` using LCL NoGUI, then run it headlessly.
 - `win32`: build the adjacent `.lpi` using Win32 and run on Windows only.
   The runner reports it as skipped on other systems.
@@ -56,6 +57,12 @@ instantfpc .github/workflows/regression.pas --portable --only=coretext/
 ```
 
 Other options: `--root=...`, `--manifest=...`, `--build-dir=...`, `--fpc=...`,
-`--timeout=seconds`. Adding a test also requires adding it to `tests.txt`.
+`--timeout=seconds`. On Windows, the bundled 32-bit or 64-bit DLLs of the
+`webp` and `jxl` modes are chosen from the target CPU of the `--fpc` compiler
+(`fpc -iTP`), so a 32-bit compiler (for example `ppcross386.exe` of the
+i386-win32 cross add-on) can be tested from a 64-bit runner. Core
+executables and units are built in directories named after the target CPU
+(for example `jxl-i386` and `core-i386`). Windows CI only runs the 64-bit
+tests. Adding a test also requires adding it to `tests.txt`.
 A successful portable run does not establish native Cocoa behavior; conversely,
 a Mac run does not replace native Linux/Windows CI.
