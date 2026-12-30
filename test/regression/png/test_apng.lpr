@@ -1,7 +1,60 @@
 program TestAPNG;
 {$mode objfpc}{$H+}
 uses {$IFDEF UNIX}cthreads, cwstring,{$ENDIF}
-  Classes, SysUtils, FPImage, BGRAPNGComn, BGRAWritePNG, BGRAReadPNG;
+  Classes, SysUtils, FPImage, BGRAPNGComn, BGRAWritePNG, BGRAReadPNG,
+  BGRABitmap, BGRABitmapTypes, BGRAAnimatedGif, BGRAGifFormat, BGRAColorQuantization;
+
+{ Saves with TBGRAAnimatedGif as APNG: the loop count and the frames must be
+  the same when reading the file, and the source must not be modified.
+  The first frame is smaller than the canvas when AMargin is not zero. }
+procedure TestAnimatedGif(AQuantized: boolean; AMargin: integer);
+const
+  Delays: array[0..2] of integer = (100, 200, 50);
+var
+  Source, Loaded: TBGRAAnimatedGif;
+  Image: TBGRABitmap;
+  Data: TMemoryStream;
+  FrameColors: array[0..2] of TBGRAPixel;
+  i: integer;
+begin
+  FrameColors[0] := BGRA(255, 0, 0);
+  FrameColors[1] := BGRA(0, 255, 0);
+  FrameColors[2] := BGRA(0, 0, 255);
+  Source := TBGRAAnimatedGif.Create;
+  Loaded := TBGRAAnimatedGif.Create;
+  Data := TMemoryStream.Create;
+  try
+    Source.SetSize(8 + AMargin, 8);
+    Source.LoopCount := 3;
+    for i := 0 to 2 do
+    begin
+      Image := TBGRABitmap.Create(8, 8, FrameColors[i]);
+      Source.AddFrame(Image, 0, 0, Delays[i], dmErase, false, dmSetExceptTransparent, true);
+    end;
+    if AQuantized then
+      Source.SaveToStream(Data, TBGRAColorQuantizer, daNearestNeighbor, ifPng)
+    else
+      Source.SaveToStream(Data, ifPng);
+    for i := 0 to 2 do
+      if Source.FrameImage[i].GetPixel(1, 1) <> FrameColors[i] then
+        raise Exception.Create('Source frame changed by saving as APNG');
+    Data.Position := 0;
+    Loaded.LoadFromStream(Data);
+    if Loaded.LoopCount <> 3 then
+      raise Exception.Create('Animation loop count not saved in APNG');
+    if Loaded.Count <> 3 then
+      raise Exception.Create('Animation frame count changed');
+    for i := 0 to 2 do
+      if (Loaded.FrameDelayMs[i] <> Delays[i]) or
+         (Loaded.FrameImage[i].GetPixel(1, 1) <> FrameColors[i]) then
+        raise Exception.Create('Animation frame changed');
+  finally
+    Data.Free;
+    Loaded.Free;
+    Source.Free;
+  end;
+end;
+
 var
   First, Second, Decoded: TFPMemoryImage;
   Writer: TBGRAWriterPNG;
@@ -60,6 +113,11 @@ begin
       end;
     end;
     WriteLn('PASS: APNG two frames, pixels, loop count');
+    TestAnimatedGif(false, 0);
+    TestAnimatedGif(false, 4);
+    TestAnimatedGif(true, 0);
+    TestAnimatedGif(true, 4);
+    WriteLn('PASS: APNG saved with TBGRAAnimatedGif');
   finally
     Stream.Free;
     Reader.Free;
