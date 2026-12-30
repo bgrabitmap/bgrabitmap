@@ -72,6 +72,38 @@ begin
   exit(AFilename);
 end;
 
+{ Checks the flags shown by ldconfig -p between brackets (for example
+  "libc6,x86-64" or "libc6,AArch64") against the target of the program.
+  The ABI flag names are the ones of glibc ldconfig. }
+function IsTargetArchitecture(AFlags: TStringList): boolean;
+const
+  // flags of libraries that are not for the primary 32-bit ABI
+  OtherABIFlags: array[0..5] of string =
+    ('x86-64', 'AArch64', '64bit', 'IA-64', 'x32', 'N32');
+  ExpectedFlag =
+  {$if defined(CPUX86_64)}
+    'x86-64'
+  {$elseif defined(CPUAARCH64)}
+    'AArch64'
+  {$elseif defined(CPUPOWERPC64) or defined(CPUSPARC64) or defined(CPUMIPS64) or defined(CPUS390X)}
+    '64bit'
+  {$elseif defined(CPURISCV64) or defined(CPULOONGARCH64)}
+    {$ifdef FPUSOFT}'soft-float'{$else}'double-float'{$endif}
+  {$elseif defined(CPUARM)}
+    {$ifdef FPC_ARMHF}'hard-float'{$else}'soft-float'{$endif}
+  {$else}
+    '' // i386 and other 32-bit targets: no ABI flag
+  {$endif};
+var
+  i: integer;
+begin
+  if ExpectedFlag <> '' then
+    exit(AFlags.IndexOf(ExpectedFlag) <> -1);
+  for i := low(OtherABIFlags) to high(OtherABIFlags) do
+    if AFlags.IndexOf(OtherABIFlags[i]) <> -1 then exit(false);
+  result := true;
+end;
+
 function FindLinuxLibrary(ALinkerName: string; AMinimumVersion: integer): string;
 const
   OpenBracket = ' (';
@@ -114,7 +146,7 @@ begin
         begin
           flags := copy(s, openBracketPos+length(OpenBracket), arrowPos-openBracketPos-length(OpenBracket));
           flagList.CommaText := flags;
-          if {$IFNDEF CPU64}not{$ENDIF} (flagList.IndexOf('x86-64') <> -1) then
+          if IsTargetArchitecture(flagList) then
           begin
             path := copy(s, arrowPos+length(Arrow), length(s)-arrowPos-length(Arrow)+1);
             if versionInt > maxVersionInt then
