@@ -11,7 +11,7 @@ unit BGRAWriteJxl;
 interface
 
 uses
-  BGRAClasses, SysUtils, FPImage, BGRABitmapTypes, libjxl;
+  BGRAClasses, SysUtils, FPImage, BGRABitmapTypes, libjxl, libjxlthreads;
 
 type
   {* Provides the frame of the given index to the writer. The image must
@@ -173,7 +173,7 @@ begin
     try
       enc := JxlEncoderCreate(nil);
       if enc = nil then raise exception.Create('Cannot create JPEG XL encoder');
-      if LibJxlThreadsAvailable and Assigned(JxlEncoderSetParallelRunner) then
+      if Assigned(JxlEncoderSetParallelRunner) and NeedLibJxlThreads then
       begin
         runner := JxlThreadParallelRunnerCreate(nil, JxlThreadParallelRunnerDefaultNumWorkerThreads());
         if runner <> nil then

@@ -5,9 +5,10 @@
 { Author: Domingo Galmes <dgalmesp at gmail.com>  01-11-2021            }
 
 { FreePascal wrappper for libavif dynamic library                       }
+
 unit libavif;
 
-{$mode objfpc}
+{$mode objfpc}{$H+}
 
 interface
 
@@ -74,19 +75,32 @@ const
     avif.h
 }
 
-    const
-      LibAvifFilename =
-      {$if defined(Win32)}
-        'libavif.dll'
-      {$elseif defined(Win64)}
-        'libavif.dll'
-      {$elseif defined(Darwin)}
-        'libavif.9.dylib'
-      {$elseif defined(Unix)}
-        'libavif.so.9'      // version 0.8.4 in Debian bullseye
-      {$else}
-        ''
-      {$endif};
+const
+  {** Usual name of the library, searched if LibAvifFilename is empty }
+  LibAvifDefaultFilename =
+    {$if defined(windows)}
+      {$ifdef win64}'libavif64.dll'{$else}'libavif32.dll'{$endif}
+    {$elseif defined(Darwin)}
+      'libavif.9.dylib'
+    {$elseif defined(Unix)}
+      'libavif.so.9'      // version 0.8.4 in Debian bullseye
+    {$else}
+      ''
+    {$endif};
+{$ifdef windows}
+  {** Name tried on Windows if the default library is not suitable }
+  AlternateLibAvifFilename = 'libavif.dll';
+{$endif}
+
+var
+  {** Only used when loading dynamically.
+    Name or full path of the library to load, used by the reader, the writer and
+    LibAvifLoad without parameter. If it is empty, the usual names are
+    searched (on Windows: libavif64.dll or libavif32.dll, then libavif.dll, first
+    beside the executable, then in the search path of Windows). Otherwise, only
+    this name is tried, except on Linux and macOS: if it has no path and is not
+    suitable, an installed version that is the same or newer is searched. }
+  LibAvifFilename: ansistring = '';
 
     type
       size_type = NativeUInt;
@@ -176,15 +190,15 @@ const
         );
     { --------------------------------------------------------------------------- }
     { Version }
-    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifVersion{$IFDEF LD}: function{$ENDIF}:PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-    {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifCodecVersions{$IFDEF LD}: procedure{$ENDIF}(var outBuffer:TAvifArrayOf256AnsiChar);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifLibYUVVersion{$IFDEF LD}: function{$ENDIF}:cardinal;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF} // returns 0 if libavif wasn't compiled with libyuv support
+    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifVersion{$IFDEF LD}: function{$ENDIF}:PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+    {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifCodecVersions{$IFDEF LD}: procedure{$ENDIF}(var outBuffer:TAvifArrayOf256AnsiChar);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifLibYUVVersion{$IFDEF LD}: function{$ENDIF}:cardinal;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF} // returns 0 if libavif wasn't compiled with libyuv support
     { Memory management }
     // NOTE: On memory allocation failure, the current implementation of avifAlloc() calls abort(),
     // but in a future release it may return NULL. To be future-proof, callers should check for a NULL
     // return value.
-    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifAlloc{$IFDEF LD}: function{$ENDIF}(size:size_type):pointer;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-    {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifFree{$IFDEF LD}: procedure{$ENDIF}(p:Pointer);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifAlloc{$IFDEF LD}: function{$ENDIF}(size:size_type):pointer;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+    {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifFree{$IFDEF LD}: procedure{$ENDIF}(p:Pointer);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
     { --------------------------------------------------------------------------- }
     { avifResult }
     { the avifIO field of avifDecoder is not set }
@@ -214,7 +228,7 @@ type
         //AVIF_RESULT_NO_AV1_ITEMS_FOUND = AVIF_RESULT_MISSING_IMAGE_ITEM
         );
 
-    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifResultToString{$IFDEF LD}: function{$ENDIF}(AResult:avifResult):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifResultToString{$IFDEF LD}: function{$ENDIF}(AResult:avifResult):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
     { --------------------------------------------------------------------------- }
     { avifROData/avifRWData: Generic raw memory storage }
 type
@@ -237,19 +251,19 @@ const AVIF_DATA_EMPTY:avifRWData=(data:nil;size:0);
 
   { The avifRWData input must be zero-initialized before being manipulated with these functions. }
   // If AVIF_RESULT_OUT_OF_MEMORY is returned, raw is left unchanged.
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifRWDataRealloc{$IFDEF LD}: function{$ENDIF}(raw:PavifRWData;newSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifRWDataSet{$IFDEF LD}: function{$ENDIF}(raw:PavifRWData; const data:PByte;len:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-  {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifRWDataFree{$IFDEF LD}: procedure{$ENDIF}(raw:PavifRWData);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifRWDataRealloc{$IFDEF LD}: function{$ENDIF}(raw:PavifRWData;newSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifRWDataSet{$IFDEF LD}: function{$ENDIF}(raw:PavifRWData; const data:PByte;len:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifRWDataFree{$IFDEF LD}: procedure{$ENDIF}(raw:PavifRWData);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
   // Metadata
 
 {$ifdef ONLY_USE_VERSION_EQUAL_OR_GREATHER_THAN_1}
   // Validates the first bytes of the Exif payload and finds the TIFF header offset (up to UINT32_MAX).
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifGetExifTiffHeaderOffset{$IFDEF LD}: function{$ENDIF}(exif:PUint8;exifSize:size_type;offset:PSize_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifGetExifTiffHeaderOffset{$IFDEF LD}: function{$ENDIF}(exif:PUint8;exifSize:size_type;offset:PSize_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
   // Returns the offset to the Exif 8-bit orientation value and AVIF_RESULT_OK, or an error.
   // If the offset is set to exifSize, there was no parsing error but no orientation tag was found.
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifGetExifOrientationOffset{$IFDEF LD}: function{$ENDIF}(exif:PUint8;exifSize:size_type;offset:PSize_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifGetExifOrientationOffset{$IFDEF LD}: function{$ENDIF}(exif:PUint8;exifSize:size_type;offset:PSize_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 {$endif}
 
     { --------------------------------------------------------------------------- }
@@ -266,7 +280,7 @@ type
         AVIF_PIXEL_FORMAT_YUV422,AVIF_PIXEL_FORMAT_YUV420,
         AVIF_PIXEL_FORMAT_YUV400,AVIF_PIXEL_FORMAT_COUNT);
 
-    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifPixelFormatToString{$IFDEF LD}: function{$ENDIF}(format:avifPixelFormat):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+    {$IFDEF LD}var{$ELSE}function{$ENDIF} avifPixelFormatToString{$IFDEF LD}: function{$ENDIF}(format:avifPixelFormat):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 type
       PavifPixelFormatInfo = ^avifPixelFormatInfo;
       avifPixelFormatInfo = record
@@ -281,7 +295,7 @@ type
       // Note: This function implements the second table on page 119 of the AV1 specification version 1.0.0 with Errata 1.
       // For monochrome 4:0:0, subsampling_x and subsampling are specified as 1 to allow
       // an AV1 implementation that only supports profile 0 to hardcode subsampling_x and subsampling_y to 1.
-  {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifGetPixelFormatInfo{$IFDEF LD}: procedure{$ENDIF}(format: avifPixelFormat;info:PavifPixelFormatInfo);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifGetPixelFormatInfo{$IFDEF LD}: procedure{$ENDIF}(format: avifPixelFormat;info:PavifPixelFormatInfo);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
     { --------------------------------------------------------------------------- }
     { avifChromaSamplePosition }
 type
@@ -324,8 +338,8 @@ type
     { AVIF_COLOR_PRIMARIES_* }
     { outPrimaries: rX, rY, gX, gY, bX, bY, wX, wY }
 
-  {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifColorPrimariesGetValues{$IFDEF LD}: procedure{$ENDIF}(acp:avifColorPrimaries;var outPrimaries:TAvifArrayOf8Float);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifColorPrimariesFind{$IFDEF LD}: function{$ENDIF}(var inPrimaries:TAvifArrayOf8Float;outName:PPAnsiChar):avifColorPrimaries;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifColorPrimariesGetValues{$IFDEF LD}: procedure{$ENDIF}(acp:avifColorPrimaries;var outPrimaries:TAvifArrayOf8Float);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifColorPrimariesFind{$IFDEF LD}: function{$ENDIF}(var inPrimaries:TAvifArrayOf8Float;outName:PPAnsiChar):avifColorPrimaries;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 const
     // This is actually reserved, but libavif uses it as a sentinel value.
@@ -356,8 +370,8 @@ type
 {$ifdef ONLY_USE_VERSION_EQUAL_OR_GREATHER_THAN_1}
       // If the given transfer characteristics can be expressed with a simple gamma value, sets 'gamma'
       // to that value and returns AVIF_RESULT_OK. Returns an error otherwise.
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifTransferCharacteristicsGetGamma{$IFDEF LD}: function{$ENDIF}(atc:avifTransferCharacteristics; gamma:PSingle):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifTransferCharacteristicsFindByGamma{$IFDEF LD}: function{$ENDIF}(gamma:single):avifTransferCharacteristics;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifTransferCharacteristicsGetGamma{$IFDEF LD}: function{$ENDIF}(atc:avifTransferCharacteristics; gamma:PSingle):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+  {$IFDEF LD}var{$ELSE}function{$ENDIF} avifTransferCharacteristicsFindByGamma{$IFDEF LD}: function{$ENDIF}(gamma:single):avifTransferCharacteristics;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 {$endif}
 
     { AVIF_TRANSFER_CHARACTERISTICS_* }
@@ -398,7 +412,7 @@ type
           error : array[0..(AVIF_DIAGNOSTICS_ERROR_BUFFER_SIZE)-1] of char;
         end;
 
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifDiagnosticsClearError{$IFDEF LD}: procedure{$ENDIF}(diag:PavifDiagnostics );cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifDiagnosticsClearError{$IFDEF LD}: procedure{$ENDIF}(diag:PavifDiagnostics );cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
     { --------------------------------------------------------------------------- }
 type
       // Fraction utility
@@ -486,14 +500,14 @@ type
                                                       imageW:UInt32;
                                                       imageH:UInt32;
                                                       yuvFormat:avifPixelFormat;
-                                                      diag:PavifDiagnostics):avifBool;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+                                                      diag:PavifDiagnostics):avifBool;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 {$IFDEF LD}var{$ELSE}function{$ENDIF} avifCleanApertureBoxConvertCropRect{$IFDEF LD}: function{$ENDIF}(clap:PavifCleanApertureBox;
                                                       cropRect:PavifCropRect;
                                                       imageW:UInt32; 
                                                       imageH:UInt32; 
                                                       yuvFormat:avifPixelFormat;
-                                                      diag:PavifDiagnostics):avifBool;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+                                                      diag:PavifDiagnostics):avifBool;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 // avifContentLightLevelInformationBox
 type
   avifContentLightLevelInformationBox=record
@@ -674,21 +688,21 @@ type
         end;
 
 // avifImageCreate() and avifImageCreateEmpty() return nil (NULL) if arguments are invalid or if a memory allocation failed.
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageCreate{$IFDEF LD}: function{$ENDIF}(width:uint32;height:uint32;depth:uint32;yuvFormat:avifPixelFormat):PavifImage;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageCreateEmpty{$IFDEF LD}: function{$ENDIF}:PavifImage;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF} // helper for making an image to decode into
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageCopy{$IFDEF LD}: function{$ENDIF}(dstImage:PavifImage;srcImage:PavifImage;planes:avifPlanesFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF} // deep copy
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifImageDestroy{$IFDEF LD}: procedure{$ENDIF}(image:PavifImage);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageSetProfileICC{$IFDEF LD}: function{$ENDIF}(image:PavifImage;icc:PByte;iccSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageCreate{$IFDEF LD}: function{$ENDIF}(width:uint32;height:uint32;depth:uint32;yuvFormat:avifPixelFormat):PavifImage;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageCreateEmpty{$IFDEF LD}: function{$ENDIF}:PavifImage;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF} // helper for making an image to decode into
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageCopy{$IFDEF LD}: function{$ENDIF}(dstImage:PavifImage;srcImage:PavifImage;planes:avifPlanesFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF} // deep copy
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifImageDestroy{$IFDEF LD}: procedure{$ENDIF}(image:PavifImage);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageSetProfileICC{$IFDEF LD}: function{$ENDIF}(image:PavifImage;icc:PByte;iccSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 { Sets Exif metadata. Attempts to parse the Exif metadata for Exif orientation. Sets
 image->transformFlags, image->irot and image->imir if the Exif metadata is parsed successfully,
 otherwise leaves image->transformFlags, image->irot and image->imir unchanged.
 Warning: If the Exif payload is set and invalid, avifEncoderWrite() may return AVIF_RESULT_INVALID_EXIF_PAYLOAD. }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageSetMetadataExif{$IFDEF LD}: function{$ENDIF}(image:PavifImage;exif:PByte;exifSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageSetMetadataExif{$IFDEF LD}: function{$ENDIF}(image:PavifImage;exif:PByte;exifSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 {Sets XMP metadata. }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageSetMetadataXMP{$IFDEF LD}: function{$ENDIF}(image:PavifImage;xmp:PByte;xmpSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageAllocatePlanes{$IFDEF LD}: function{$ENDIF}(image:PavifImage;planes:avifPlanesFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF} // Ignores any pre-existing planes
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifImageFreePlanes{$IFDEF LD}: procedure{$ENDIF}(image:PavifImage;planes:avifPlanesFlags);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}     // Ignores already-freed planes
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifImageStealPlanes{$IFDEF LD}: procedure{$ENDIF}(dstImage:PavifImage;srcImage:PavifImage;planes:avifPlanesFlags);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageSetMetadataXMP{$IFDEF LD}: function{$ENDIF}(image:PavifImage;xmp:PByte;xmpSize:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageAllocatePlanes{$IFDEF LD}: function{$ENDIF}(image:PavifImage;planes:avifPlanesFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF} // Ignores any pre-existing planes
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifImageFreePlanes{$IFDEF LD}: procedure{$ENDIF}(image:PavifImage;planes:avifPlanesFlags);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}     // Ignores already-freed planes
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifImageStealPlanes{$IFDEF LD}: procedure{$ENDIF}(dstImage:PavifImage;srcImage:PavifImage;planes:avifPlanesFlags);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
     { --------------------------------------------------------------------------- }
     { Understanding maxThreads }
     { }
@@ -751,8 +765,8 @@ type
         AVIF_RGB_FORMAT_COUNT
       );
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBFormatChannelCount{$IFDEF LD}: function{$ENDIF}(format:avifRGBFormat):UInt32;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBFormatHasAlpha{$IFDEF LD}: function{$ENDIF}(format:avifRGBFormat):avifBool;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBFormatChannelCount{$IFDEF LD}: function{$ENDIF}(format:avifRGBFormat):UInt32;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBFormatHasAlpha{$IFDEF LD}: function{$ENDIF}(format:avifRGBFormat):avifBool;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 type
       PavifChromaUpsampling = ^avifChromaUpsampling;
       avifChromaUpsampling = (
@@ -857,32 +871,32 @@ type
     { Sets rgb->pixels to NULL and rgb->rowBytes to 0. Sets the other fields of 'rgb' to default }
     { values. }
 
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifRGBImageSetDefaults{$IFDEF LD}: procedure{$ENDIF}(rgb:PavifRGBImage;image:PavifImage);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImagePixelSize{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):UInt32;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifRGBImageSetDefaults{$IFDEF LD}: procedure{$ENDIF}(rgb:PavifRGBImage;image:PavifImage);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImagePixelSize{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):UInt32;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { Convenience functions. If you supply your own pixels/rowBytes, you do not need to use these. }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImageAllocatePixels{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifRGBImageFreePixels{$IFDEF LD}: procedure{$ENDIF}(rgb:PavifRGBImage);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImageAllocatePixels{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifRGBImageFreePixels{$IFDEF LD}: procedure{$ENDIF}(rgb:PavifRGBImage);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { The main conversion functions }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageRGBToYUV{$IFDEF LD}: function{$ENDIF}(image:PavifImage;rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageYUVToRGB{$IFDEF LD}: function{$ENDIF}(image:PavifImage;rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageRGBToYUV{$IFDEF LD}: function{$ENDIF}(image:PavifImage;rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageYUVToRGB{$IFDEF LD}: function{$ENDIF}(image:PavifImage;rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { Premultiply handling functions. }
     { (Un)premultiply is automatically done by the main conversion functions above, }
     { so usually you don't need to call these. They are there for convenience. }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImagePremultiplyAlpha{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImageUnpremultiplyAlpha{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImagePremultiplyAlpha{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifRGBImageUnpremultiplyAlpha{$IFDEF LD}: function{$ENDIF}(rgb:PavifRGBImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { --------------------------------------------------------------------------- }
     { YUV Utils }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifFullToLimitedY{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifFullToLimitedUV{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifLimitedToFullY{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifLimitedToFullUV{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifFullToLimitedY{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifFullToLimitedUV{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifLimitedToFullY{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifLimitedToFullUV{$IFDEF LD}: function{$ENDIF}(depth:UInt32;v:integer):integer;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { --------------------------------------------------------------------------- }
     { Codec selection }
@@ -908,9 +922,9 @@ type
     avifCodecFlags = UInt32;
 
 { If this returns NULL, the codec choice/flag combination is unavailable }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifCodecName{$IFDEF LD}: function{$ENDIF}(choice:avifCodecChoice;requiredFlags:avifCodecFlags):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifCodecName{$IFDEF LD}: function{$ENDIF}(choice:avifCodecChoice;requiredFlags:avifCodecFlags):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifCodecChoiceFromName{$IFDEF LD}: function{$ENDIF}(name:PAnsiChar):avifCodecChoice;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifCodecChoiceFromName{$IFDEF LD}: function{$ENDIF}(name:PAnsiChar):avifCodecChoice;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 type
     { avifIO }
       PavifIO = ^avifIO;
@@ -963,9 +977,9 @@ type
           data : pointer;
         end;
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifIOCreateMemoryReader{$IFDEF LD}: function{$ENDIF}(data:PByte;size:size_type): PavifIO;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifIOCreateFileReader{$IFDEF LD}: function{$ENDIF}(filename:PAnsiChar):PavifIO;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifIODestroy{$IFDEF LD}: procedure{$ENDIF}(io:PavifIO);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifIOCreateMemoryReader{$IFDEF LD}: function{$ENDIF}(data:PByte;size:size_type): PavifIO;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifIOCreateFileReader{$IFDEF LD}: function{$ENDIF}(filename:PAnsiChar):PavifIO;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifIODestroy{$IFDEF LD}: procedure{$ENDIF}(io:PavifIO);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { --------------------------------------------------------------------------- }
     { avifDecoder }
@@ -1067,7 +1081,7 @@ type
 	  AVIF_PROGRESSIVE_STATE_ACTIVE
         );
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifProgressiveStateToString{$IFDEF LD}: function{$ENDIF}( progressiveState:avifProgressiveState):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifProgressiveStateToString{$IFDEF LD}: function{$ENDIF}( progressiveState:avifProgressiveState):PAnsiChar;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 type
       // NOTE: The avifDecoder struct may be extended in a future release. Code outside the libavif
@@ -1350,14 +1364,14 @@ type
     // Version 1.0.0 ends here. Add any new members after this line.
         end;
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderCreate{$IFDEF LD}: function{$ENDIF}:PavifDecoder;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifDecoderDestroy{$IFDEF LD}: procedure{$ENDIF}(decoder:PavifDecoder);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderCreate{$IFDEF LD}: function{$ENDIF}:PavifDecoder;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifDecoderDestroy{$IFDEF LD}: procedure{$ENDIF}(decoder:PavifDecoder);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { Simple interfaces to decode a single image, independent of the decoder afterwards (decoder may be destroyed). }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderRead{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;image:PavifImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF} // call avifDecoderSetIO*() first
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderReadMemory{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; image:PavifImage;data:PByte;size:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderReadFile{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;image:PavifImage;filename:PAnsiChar):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderRead{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;image:PavifImage):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF} // call avifDecoderSetIO*() first
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderReadMemory{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; image:PavifImage;data:PByte;size:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderReadFile{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;image:PavifImage;filename:PAnsiChar):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { Multi-function alternative to avifDecoderRead() for image sequences and gaining direct access }
     { to the decoder's YUV buffers (for performance's sake). Data passed into avifDecoderParse() is NOT }
@@ -1382,33 +1396,33 @@ type
     { items in a file containing both, but switch between sources without having to }
     { Parse again. Normally AVIF_DECODER_SOURCE_AUTO is enough for the common path. }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderSetSource{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;source:avifDecoderSource):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderSetSource{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;source:avifDecoderSource):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { Note: When avifDecoderSetIO() is called, whether 'decoder' takes ownership of 'io' depends on }
     { whether io->destroy is set. avifDecoderDestroy(decoder) calls avifIODestroy(io), which calls }
     { io->destroy(io) if io->destroy is set. Therefore, if io->destroy is not set, then }
     { avifDecoderDestroy(decoder) has no effects on 'io'. }
 
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifDecoderSetIO{$IFDEF LD}: procedure{$ENDIF}(decoder:PavifDecoder;io:PavifIO);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderSetIOMemory{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; data:PByte;size:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderSetIOFile{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;filename:PAnsiChar):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderParse{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNextImage{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNthImage{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;frameIndex: UInt32):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderReset{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifDecoderSetIO{$IFDEF LD}: procedure{$ENDIF}(decoder:PavifDecoder;io:PavifIO);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderSetIOMemory{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; data:PByte;size:size_type):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderSetIOFile{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;filename:PAnsiChar):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderParse{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNextImage{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNthImage{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder;frameIndex: UInt32):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderReset{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { Keyframe information }
     { frameIndex - 0-based, matching avifDecoder->imageIndex, bound by avifDecoder->imageCount }
     { "nearest" keyframe means the keyframe prior to this frame index (returns frameIndex if it is a keyframe) }
     { These functions may be used after a successful call (AVIF_RESULT_OK) to avifDecoderParse(). }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderIsKeyframe{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameindex:UInt32):avifBool;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNearestKeyframe{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameIndex:UInt32):UInt32;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderIsKeyframe{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameindex:UInt32):avifBool;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNearestKeyframe{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameIndex:UInt32):UInt32;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
  
     { Timing helper - This does not change the current image or invoke the codec (safe to call repeatedly) }
     { This function may be used after a successful call (AVIF_RESULT_OK) to avifDecoderParse(). }
  
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNthImageTiming{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameIndex:UInt32;outTiming:PavifImageTiming):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNthImageTiming{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameIndex:UInt32;outTiming:PavifImageTiming):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
     { --------------------------------------------------------------------------- }
     { avifExtent }
@@ -1434,7 +1448,7 @@ type
     { }
     { This function may be used after a successful call (AVIF_RESULT_OK) to avifDecoderParse(). }
 
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNthImageMaxExtent{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameIndex:UInt32;outExtend:PavifExtent):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifDecoderNthImageMaxExtent{$IFDEF LD}: function{$ENDIF}(decoder:PavifDecoder; frameIndex:UInt32;outExtend:PavifExtent):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 type
     { --------------------------------------------------------------------------- }
     { avifEncoder }
@@ -1568,9 +1582,9 @@ type
         end;
 
 // avifEncoderCreate() returns NULL if a memory allocation failed.
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderCreate{$IFDEF LD}: function{$ENDIF}:PavifEncoder;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderWrite{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder;image:PavifImage;output:PavifRWData):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifEncoderDestroy{$IFDEF LD}: procedure{$ENDIF}(encoder:PavifEncoder);cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderCreate{$IFDEF LD}: function{$ENDIF}:PavifEncoder;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderWrite{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder;image:PavifImage;output:PavifRWData):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}procedure{$ENDIF} avifEncoderDestroy{$IFDEF LD}: procedure{$ENDIF}(encoder:PavifEncoder);cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 type
     { Force this frame to be a keyframe (sync frame). }
       // Use this flag when encoding a single frame, single layer image.
@@ -1606,13 +1620,13 @@ type
 
 // durationInTimescales is ignored if AVIF_ADD_IMAGE_FLAG_SINGLE is set in addImageFlags,
 // or if we are encoding a layered image.
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderAddImage{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder; image:PavifImage;durationInTimescales:UInt64;addImageFlags:avifAddImageFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderAddImage{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder; image:PavifImage;durationInTimescales:UInt64;addImageFlags:avifAddImageFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 {$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderAddImageGrid{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder;
                                             gridCols:UInt32;
                                             gridRows:UInt32;
                                             cellImages:PPavifImage;
-                                            addImageFlags:avifAddImageFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderFinish{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder; output:PavifRWData):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+                                            addImageFlags:avifAddImageFlags):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderFinish{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder; output:PavifRWData):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 { Codec-specific, optional "advanced" tuning settings, in the form of string key/value pairs, }
 { to be consumed by the codec in the next avifEncoderAddImage() call. }
@@ -1620,10 +1634,10 @@ type
 { key must be non-NULL, but passing a NULL value will delete the pending key, if it exists. }
 { Setting an incorrect or unknown option for the current codec will cause errors of type }
 { AVIF_RESULT_INVALID_CODEC_SPECIFIC_OPTION from avifEncoderWrite() or avifEncoderAddImage(). }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderSetCodecSpecificOption{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder;key:PAnsiChar;value:PAnsiChar):avifResult;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifEncoderSetCodecSpecificOption{$IFDEF LD}: function{$ENDIF}(encoder:PavifEncoder;key:PAnsiChar;value:PAnsiChar):avifResult;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 { Helpers }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageUsesU16{$IFDEF LD}: function{$ENDIF}(image:PavifImage):avifBool;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifImageUsesU16{$IFDEF LD}: function{$ENDIF}(image:PavifImage):avifBool;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 //TODO:
 {
@@ -1637,7 +1651,7 @@ AVIF_API uint32_t avifImagePlaneHeight(const avifImage * image, int channel);
 
 { Returns AVIF_TRUE if input begins with a valid FileTypeBox (ftyp) that supports }
 { either the brand 'avif' or 'avis' (or both), without performing any allocations. }
-{$IFDEF LD}var{$ELSE}function{$ENDIF} avifPeekCompatibleFileType{$IFDEF LD}: function{$ENDIF}(input:PavifROData):avifBool ;cdecl;{$IFNDEF LD}external LibAvifFilename;{$ENDIF}
+{$IFDEF LD}var{$ELSE}function{$ENDIF} avifPeekCompatibleFileType{$IFDEF LD}: function{$ENDIF}(input:PavifROData):avifBool ;cdecl;{$IFNDEF LD}external LibAvifDefaultFilename;{$ENDIF}
 
 {** Masks floating-point exceptions for libavif and returns the previous mask. }
 function AvifEnterLibrary: TFPUExceptionMask;
@@ -1645,179 +1659,221 @@ function AvifEnterLibrary: TFPUExceptionMask;
     can discard a change made in a finally block. }
 procedure AvifLeaveLibrary(const AMask: TFPUExceptionMask);
 function LibAvifLoaded : boolean;
-Function LibAvifLoad(const libfilename:string = ''): boolean; // load the lib
+{** Acquires a single shared reader/writer reference until unit finalization. }
+procedure NeedLibAvif;
+{** Loads the library. If libfilename is specified, it is used instead of LibAvifFilename,
+    with the same rules, and the variable is not changed. If the library is already loaded,
+    the parameter is ignored }
+Function LibAvifLoad(const libfilename:string = ''): boolean;
 Procedure LibAvifUnload; // unload and frees the lib from memory : do not forget to call it before close application.
 
 implementation
-{$IFDEF LOAD_DYNAMICALLY}
 
 uses
-    SysUtils, Classes, DynLibs{$ifdef linux}, linuxlib{$endif}{$ifdef darwin}, darwinlib{$endif};
-{$ENDIF}
+  {$IFDEF LOAD_DYNAMICALLY}
+  SysUtils, Classes, DynLibs,
+  {$ENDIF}
+  BGRADynLib;
 
 function AvifEnterLibrary: TFPUExceptionMask;
 begin
-  Result := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
+  Result := MaskFPUExceptions;
 end;
 
 procedure AvifLeaveLibrary(const AMask: TFPUExceptionMask);
 begin
-  SetExceptionMask(AMask);
+  RestoreFPUMask(AMask);
 end;
 
 {$IFDEF LOAD_DYNAMICALLY}
 var
   LibAvifHandle: TLibHandle = dynlibs.NilHandle; // this will hold our handle for the lib; it functions nicely as a mutli-lib prevention unit as well...
   LibAvifRefCount : LongWord = 0;  // Reference counter
+  LoaderLock: TRTLCriticalSection;
+  CodecReference: boolean;
 
-
-function LibAvifLoaded: boolean;
+{ Loader: candidate names }
+function CandidateNames: TStringArray;
+{$IFNDEF WINDOWS}
+var
+  version: integer;
+{$ENDIF}
 begin
-  Result := (LibAvifHandle <> dynlibs.NilHandle);
+  {$IF defined(WINDOWS)}
+  result := [LibAvifDefaultFilename, AlternateLibAvifFilename];
+  {$ELSEIF defined(DARWIN)}
+  result := nil;
+  for version := 30 downto 9 do
+    Insert('libavif.' + IntToStr(version) + '.dylib', result, length(result));
+  Insert('libavif.dylib', result, length(result));
+  {$ELSEIF defined(LINUX)}
+  result := nil;
+  for version := 30 downto 9 do
+    Insert('libavif.so.' + IntToStr(version), result, length(result));
+  Insert('libavif.so', result, length(result));
+  {$ELSE}
+  // sonames depend on the system, so the name without version comes first
+  result := ['libavif.so'];
+  for version := 30 downto 9 do
+    Insert('libavif.so.' + IntToStr(version), result, length(result));
+  {$ENDIF}
 end;
 
-procedure LibAvifRetreiveVersion;
+{ Loader: symbol binding }
+procedure LoadFunctions(AHandle: TLibHandle);
+begin
+  Pointer(avifAlloc) := GetProc(AHandle, 'avifAlloc');
+  Pointer(avifCleanApertureBoxConvertCropRect) := GetProc(AHandle, 'avifCleanApertureBoxConvertCropRect');
+  Pointer(avifCodecChoiceFromName) := GetProc(AHandle, 'avifCodecChoiceFromName');
+  Pointer(avifCodecName) := GetProc(AHandle, 'avifCodecName');
+  Pointer(avifCodecVersions) := GetProc(AHandle, 'avifCodecVersions');
+  Pointer(avifColorPrimariesFind) := GetProc(AHandle, 'avifColorPrimariesFind');
+  Pointer(avifColorPrimariesGetValues) := GetProc(AHandle, 'avifColorPrimariesGetValues');
+  Pointer(avifCropRectConvertCleanApertureBox) := GetProc(AHandle, 'avifCropRectConvertCleanApertureBox');
+  Pointer(avifDecoderCreate) := GetProc(AHandle, 'avifDecoderCreate');
+  Pointer(avifDecoderDestroy) := GetProc(AHandle, 'avifDecoderDestroy');
+  Pointer(avifDecoderIsKeyframe) := GetProc(AHandle, 'avifDecoderIsKeyframe');
+  Pointer(avifDecoderNearestKeyframe) := GetProc(AHandle, 'avifDecoderNearestKeyframe');
+  Pointer(avifDecoderNextImage) := GetProc(AHandle, 'avifDecoderNextImage');
+  Pointer(avifDecoderNthImage) := GetProc(AHandle, 'avifDecoderNthImage');
+  Pointer(avifDecoderNthImageMaxExtent) := GetProc(AHandle, 'avifDecoderNthImageMaxExtent');
+  Pointer(avifDecoderNthImageTiming) := GetProc(AHandle, 'avifDecoderNthImageTiming');
+  Pointer(avifDecoderParse) := GetProc(AHandle, 'avifDecoderParse');
+  Pointer(avifDecoderRead) := GetProc(AHandle, 'avifDecoderRead');
+  Pointer(avifDecoderReadFile) := GetProc(AHandle, 'avifDecoderReadFile');
+  Pointer(avifDecoderReadMemory) := GetProc(AHandle, 'avifDecoderReadMemory');
+  Pointer(avifDecoderReset) := GetProc(AHandle, 'avifDecoderReset');
+  Pointer(avifDecoderSetIO) := GetProc(AHandle, 'avifDecoderSetIO');
+  Pointer(avifDecoderSetIOFile) := GetProc(AHandle, 'avifDecoderSetIOFile');
+  Pointer(avifDecoderSetIOMemory) := GetProc(AHandle, 'avifDecoderSetIOMemory');
+  Pointer(avifDecoderSetSource) := GetProc(AHandle, 'avifDecoderSetSource');
+  Pointer(avifDiagnosticsClearError) := GetProc(AHandle, 'avifDiagnosticsClearError');
+  Pointer(avifEncoderAddImage) := GetProc(AHandle, 'avifEncoderAddImage');
+  Pointer(avifEncoderAddImageGrid) := GetProc(AHandle, 'avifEncoderAddImageGrid');
+  Pointer(avifEncoderCreate) := GetProc(AHandle, 'avifEncoderCreate');
+  Pointer(avifEncoderDestroy) := GetProc(AHandle, 'avifEncoderDestroy');
+  Pointer(avifEncoderFinish) := GetProc(AHandle, 'avifEncoderFinish');
+  Pointer(avifEncoderSetCodecSpecificOption) := GetProc(AHandle, 'avifEncoderSetCodecSpecificOption');
+  Pointer(avifEncoderWrite) := GetProc(AHandle, 'avifEncoderWrite');
+  Pointer(avifFree) := GetProc(AHandle, 'avifFree');
+  Pointer(avifFullToLimitedUV) := GetProc(AHandle, 'avifFullToLimitedUV');
+  Pointer(avifFullToLimitedY) := GetProc(AHandle, 'avifFullToLimitedY');
+  Pointer(avifGetPixelFormatInfo) := GetProc(AHandle, 'avifGetPixelFormatInfo');
+  Pointer(avifImageAllocatePlanes) := GetProc(AHandle, 'avifImageAllocatePlanes');
+  Pointer(avifImageCopy) := GetProc(AHandle, 'avifImageCopy');
+  Pointer(avifImageCreate) := GetProc(AHandle, 'avifImageCreate');
+  Pointer(avifImageCreateEmpty) := GetProc(AHandle, 'avifImageCreateEmpty');
+  Pointer(avifImageDestroy) := GetProc(AHandle, 'avifImageDestroy');
+  Pointer(avifImageFreePlanes) := GetProc(AHandle, 'avifImageFreePlanes');
+  Pointer(avifImageRGBToYUV) := GetProc(AHandle, 'avifImageRGBToYUV');
+  Pointer(avifImageSetMetadataExif) := GetProc(AHandle, 'avifImageSetMetadataExif');
+  Pointer(avifImageSetMetadataXMP) := GetProc(AHandle, 'avifImageSetMetadataXMP');
+  Pointer(avifImageSetProfileICC) := GetProc(AHandle, 'avifImageSetProfileICC');
+  Pointer(avifImageStealPlanes) := GetProc(AHandle, 'avifImageStealPlanes');
+  Pointer(avifImageUsesU16) := GetProc(AHandle, 'avifImageUsesU16');
+  Pointer(avifImageYUVToRGB) := GetProc(AHandle, 'avifImageYUVToRGB');
+  Pointer(avifIOCreateFileReader) := GetProc(AHandle, 'avifIOCreateFileReader');
+  Pointer(avifIOCreateMemoryReader) := GetProc(AHandle, 'avifIOCreateMemoryReader');
+  Pointer(avifIODestroy) := GetProc(AHandle, 'avifIODestroy');
+  Pointer(avifLibYUVVersion) := GetProc(AHandle, 'avifLibYUVVersion');
+  Pointer(avifLimitedToFullUV) := GetProc(AHandle, 'avifLimitedToFullUV');
+  Pointer(avifLimitedToFullY) := GetProc(AHandle, 'avifLimitedToFullY');
+  Pointer(avifPeekCompatibleFileType) := GetProc(AHandle, 'avifPeekCompatibleFileType');
+  Pointer(avifPixelFormatToString) := GetProc(AHandle, 'avifPixelFormatToString');
+  Pointer(avifProgressiveStateToString) := GetProc(AHandle, 'avifProgressiveStateToString');
+  Pointer(avifResultToString) := GetProc(AHandle, 'avifResultToString');
+  Pointer(avifRGBFormatChannelCount) := GetProc(AHandle, 'avifRGBFormatChannelCount');
+  Pointer(avifRGBFormatHasAlpha) := GetProc(AHandle, 'avifRGBFormatHasAlpha');
+  Pointer(avifRGBImageAllocatePixels) := GetProc(AHandle, 'avifRGBImageAllocatePixels');
+  Pointer(avifRGBImageFreePixels) := GetProc(AHandle, 'avifRGBImageFreePixels');
+  Pointer(avifRGBImagePixelSize) := GetProc(AHandle, 'avifRGBImagePixelSize');
+  Pointer(avifRGBImagePremultiplyAlpha) := GetProc(AHandle, 'avifRGBImagePremultiplyAlpha');
+  Pointer(avifRGBImageSetDefaults) := GetProc(AHandle, 'avifRGBImageSetDefaults');
+  Pointer(avifRGBImageUnpremultiplyAlpha) := GetProc(AHandle, 'avifRGBImageUnpremultiplyAlpha');
+  Pointer(avifRWDataFree) := GetProc(AHandle, 'avifRWDataFree');
+  Pointer(avifRWDataRealloc) := GetProc(AHandle, 'avifRWDataRealloc');
+  Pointer(avifRWDataSet) := GetProc(AHandle, 'avifRWDataSet');
+  Pointer(avifVersion) := GetProc(AHandle, 'avifVersion');
+  {$ifdef ONLY_USE_VERSION_EQUAL_OR_GREATHER_THAN_1}
+    Pointer(avifGetExifTiffHeaderOffset) := GetProc(AHandle, 'avifGetExifTiffHeaderOffset');
+    Pointer(avifGetExifOrientationOffset) := GetProc(AHandle, 'avifGetExifOrientationOffset');
+    Pointer(avifTransferCharacteristicsGetGamma) := GetProc(AHandle, 'avifTransferCharacteristicsGetGamma');
+    Pointer(avifTransferCharacteristicsFindByGamma) := GetProc(AHandle, 'avifTransferCharacteristicsFindByGamma');
+  {$endif}
+end;
+
+{ Loader: compatibility }
+procedure RetrieveVersion;
 var version: TStringList;
+
+  function GetPart(AIndex: integer): integer;
+  begin
+    if AIndex < version.Count then
+      result := StrToIntDef(version[AIndex], 0)
+    else
+      result := 0;
+  end;
+
 begin
   version := TStringList.Create;
-  version.Delimiter:= '.';
-  version.DelimitedText:= string(avifVersion());
-  AVIF_VERSION_MAJOR := StrToInt(version[0]);
-  if version.Count >= 2 then AVIF_VERSION_MINOR := StrToInt(version[1]) else
-    AVIF_VERSION_MINOR := 0;
-  if version.Count >= 3 then AVIF_VERSION_PATCH := StrToInt(version[2]) else
-    AVIF_VERSION_PATCH := 0;
+  try
+    version.Delimiter:= '.';
+    version.DelimitedText:= string(avifVersion());
+    AVIF_VERSION_MAJOR := GetPart(0);
+    AVIF_VERSION_MINOR := GetPart(1);
+    AVIF_VERSION_PATCH := GetPart(2);
+  finally
+    version.Free;
+  end;
   AVIF_VERSION := AVIF_VERSION_MAJOR * 1000000 + AVIF_VERSION_MINOR * 10000 + AVIF_VERSION_PATCH * 100;
-  version.Free;
 end;
 
-Function LibAvifLoad (const libfilename:string) :boolean;
-{$ifdef windows}
-const
-  ArchFilename = {$ifdef win64}'libavif64.dll'{$else}'libavif32.dll'{$endif};
-{$endif}
+{ Functions used by BGRABitmap, all available since version 0.8.4 }
+function RequiredFunctionsAssigned: boolean;
+begin
+  result := Assigned(avifVersion) and Assigned(avifResultToString) and
+    Assigned(avifAlloc) and Assigned(avifFree) and
+    Assigned(avifRWDataRealloc) and Assigned(avifRWDataFree) and
+    Assigned(avifImageCreate) and Assigned(avifImageDestroy) and
+    Assigned(avifImageRGBToYUV) and Assigned(avifImageYUVToRGB) and
+    Assigned(avifImageSetProfileICC) and Assigned(avifImageSetMetadataExif) and
+    Assigned(avifImageSetMetadataXMP) and Assigned(avifRGBImageSetDefaults) and
+    Assigned(avifDecoderCreate) and Assigned(avifDecoderDestroy) and
+    Assigned(avifDecoderSetIO) and Assigned(avifDecoderSetIOMemory) and
+    Assigned(avifDecoderSetIOFile) and Assigned(avifDecoderParse) and
+    Assigned(avifDecoderNextImage) and Assigned(avifDecoderNthImage) and
+    Assigned(avifEncoderCreate) and Assigned(avifEncoderDestroy) and
+    Assigned(avifEncoderAddImage) and Assigned(avifEncoderFinish);
+end;
+
+{ Checks the functions, then the version }
+function IsSuitable: boolean;
+begin
+  if not RequiredFunctionsAssigned then exit(false);
+  RetrieveVersion;
+  result := AVIF_VERSION >= AVIF_VERSION_0_8_4;
+end;
+
+{ Loader: status }
+function LibAvifLoaded: boolean;
+begin
+  EnterCriticalSection(LoaderLock);
+  try
+    result := LibAvifHandle <> dynlibs.NilHandle;
+  finally
+    LeaveCriticalSection(LoaderLock);
+  end;
+end;
+
+{ Loader: lifetime }
+function InternalLoad(const libfilename: string): boolean;
 var
-  thelib: string;
   Mask: TFPUExceptionMask;
 begin
-  Result := False;
-  if LibAvifHandle<>0 then
-  begin
-   Inc(LibAvifRefCount);
-   result:=true; {is it already there ?}
-   exit;
-  end;
   Mask := AvifEnterLibrary;
-  try {go & load the library}
-    if libfilename <> '' then
-    begin
-      thelib := libfilename;
-      if Pos(DirectorySeparator, thelib)=0 then
-        thelib := ExtractFilePath(ParamStr(0)) + DirectorySeparator + thelib;
-      LibAvifHandle := DynLibs.SafeLoadLibrary(libfilename); // obtain the handle we want
-    end else
-    begin
-      {$ifdef windows}
-      // Prefer the bundled DLL, then try the original name for existing applications.
-      thelib := ExtractFilePath(ParamStr(0));
-      LibAvifHandle := DynLibs.SafeLoadLibrary(thelib + ArchFilename);
-      if LibAvifHandle = DynLibs.NilHandle then
-        LibAvifHandle := DynLibs.SafeLoadLibrary(thelib + LibAvifFilename);
-      {$else}
-      {$ifdef linux}thelib := FindLinuxLibrary(LibAvifFilename);{$else}
-      {$ifdef darwin}thelib := FindDarwinLibrary(LibAvifFilename);{$else}
-      thelib := ExtractFilePath(ParamStr(0)) + DirectorySeparator + LibAvifFilename;
-      {$endif}{$endif}
-      if thelib <> '' then
-        LibAvifHandle := DynLibs.SafeLoadLibrary(thelib); // obtain the handle we want
-      {$endif}
-    end;
-    if LibAvifHandle <> DynLibs.NilHandle then
-    begin {now we tie the functions to the VARs from above}
-      Pointer(avifAlloc):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifAlloc'));
-      Pointer(avifCleanApertureBoxConvertCropRect):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifCleanApertureBoxConvertCropRect'));
-      Pointer(avifCodecChoiceFromName):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifCodecChoiceFromName'));
-      Pointer(avifCodecName):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifCodecName'));
-      Pointer(avifCodecVersions):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifCodecVersions'));
-      Pointer(avifColorPrimariesFind):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifColorPrimariesFind'));
-      Pointer(avifColorPrimariesGetValues):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifColorPrimariesGetValues'));
-      Pointer(avifCropRectConvertCleanApertureBox):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifCropRectConvertCleanApertureBox'));
-      Pointer(avifDecoderCreate):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderCreate'));
-      Pointer(avifDecoderDestroy):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderDestroy'));
-      Pointer(avifDecoderIsKeyframe):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderIsKeyframe'));
-      Pointer(avifDecoderNearestKeyframe):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderNearestKeyframe'));
-      Pointer(avifDecoderNextImage):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderNextImage'));
-      Pointer(avifDecoderNthImage):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderNthImage'));
-      Pointer(avifDecoderNthImageMaxExtent):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderNthImageMaxExtent'));
-      Pointer(avifDecoderNthImageTiming):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderNthImageTiming'));
-      Pointer(avifDecoderParse):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderParse'));
-      Pointer(avifDecoderRead):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderRead'));
-      Pointer(avifDecoderReadFile):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderReadFile'));
-      Pointer(avifDecoderReadMemory):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderReadMemory'));
-      Pointer(avifDecoderReset):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderReset'));
-      Pointer(avifDecoderSetIO):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderSetIO'));
-      Pointer(avifDecoderSetIOFile):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderSetIOFile'));
-      Pointer(avifDecoderSetIOMemory):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderSetIOMemory'));
-      Pointer(avifDecoderSetSource):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDecoderSetSource'));
-      Pointer(avifDiagnosticsClearError):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifDiagnosticsClearError'));
-      Pointer(avifEncoderAddImage):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderAddImage'));
-      Pointer(avifEncoderAddImageGrid):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderAddImageGrid'));
-      Pointer(avifEncoderCreate):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderCreate'));
-      Pointer(avifEncoderDestroy):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderDestroy'));
-      Pointer(avifEncoderFinish):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderFinish'));
-      Pointer(avifEncoderSetCodecSpecificOption):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderSetCodecSpecificOption'));
-      Pointer(avifEncoderWrite):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifEncoderWrite'));
-      Pointer(avifFree):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifFree'));
-      Pointer(avifFullToLimitedUV):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifFullToLimitedUV'));
-      Pointer(avifFullToLimitedY):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifFullToLimitedY'));
-      Pointer(avifGetPixelFormatInfo):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifGetPixelFormatInfo'));
-      Pointer(avifImageAllocatePlanes):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageAllocatePlanes'));
-      Pointer(avifImageCopy):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageCopy'));
-      Pointer(avifImageCreate):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageCreate'));
-      Pointer(avifImageCreateEmpty):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageCreateEmpty'));
-      Pointer(avifImageDestroy):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageDestroy'));
-      Pointer(avifImageFreePlanes):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageFreePlanes'));
-      Pointer(avifImageRGBToYUV):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageRGBToYUV'));
-      Pointer(avifImageSetMetadataExif):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageSetMetadataExif'));
-      Pointer(avifImageSetMetadataXMP):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageSetMetadataXMP'));
-      Pointer(avifImageSetProfileICC):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageSetProfileICC'));
-      Pointer(avifImageStealPlanes):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageStealPlanes'));
-      Pointer(avifImageUsesU16):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageUsesU16'));
-      Pointer(avifImageYUVToRGB):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifImageYUVToRGB'));
-      Pointer(avifIOCreateFileReader):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifIOCreateFileReader'));
-      Pointer(avifIOCreateMemoryReader):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifIOCreateMemoryReader'));
-      Pointer(avifIODestroy):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifIODestroy'));
-      Pointer(avifLibYUVVersion):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifLibYUVVersion'));
-      Pointer(avifLimitedToFullUV):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifLimitedToFullUV'));
-      Pointer(avifLimitedToFullY):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifLimitedToFullY'));
-      Pointer(avifPeekCompatibleFileType):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifPeekCompatibleFileType'));
-      Pointer(avifPixelFormatToString):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifPixelFormatToString'));
-      Pointer(avifProgressiveStateToString):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifProgressiveStateToString'));
-      Pointer(avifResultToString):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifResultToString'));
-      Pointer(avifRGBFormatChannelCount):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBFormatChannelCount'));
-      Pointer(avifRGBFormatHasAlpha):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBFormatHasAlpha'));
-      Pointer(avifRGBImageAllocatePixels):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBImageAllocatePixels'));
-      Pointer(avifRGBImageFreePixels):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBImageFreePixels'));
-      Pointer(avifRGBImagePixelSize):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBImagePixelSize'));
-      Pointer(avifRGBImagePremultiplyAlpha):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBImagePremultiplyAlpha'));
-      Pointer(avifRGBImageSetDefaults):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBImageSetDefaults'));
-      Pointer(avifRGBImageUnpremultiplyAlpha):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRGBImageUnpremultiplyAlpha'));
-      Pointer(avifRWDataFree):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRWDataFree'));
-      Pointer(avifRWDataRealloc):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRWDataRealloc'));
-      Pointer(avifRWDataSet):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifRWDataSet'));
-      Pointer(avifVersion):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifVersion'));
-      {$ifdef ONLY_USE_VERSION_EQUAL_OR_GREATHER_THAN_1}
-        Pointer(avifGetExifTiffHeaderOffset):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifGetExifTiffHeaderOffset'));
-        Pointer(avifGetExifOrientationOffset):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifGetExifOrientationOffset'));
-        Pointer(avifTransferCharacteristicsGetGamma):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifTransferCharacteristicsGetGamma'));
-        Pointer(avifTransferCharacteristicsFindByGamma):=DynLibs.GetProcedureAddress(LibAvifHandle,PAnsiChar('avifTransferCharacteristicsFindByGamma'));
-      {$endif}
-      LibAvifRetreiveVersion;
-    end;
-    Result := LibAvifLoaded;
-    LibAvifRefCount:=1;
+  try
+    result := AcquireLibrary(LibAvifHandle, LibAvifRefCount, libfilename,
+      LibAvifFilename, LibAvifDefaultFilename, @CandidateNames, @LoadFunctions, @IsSuitable);
   except
     AvifLeaveLibrary(Mask);
     raise;
@@ -1825,35 +1881,62 @@ begin
   AvifLeaveLibrary(Mask);
 end;
 
+function LibAvifLoad(const libfilename: string): boolean;
+begin
+  EnterCriticalSection(LoaderLock);
+  try
+    result := InternalLoad(libfilename);
+  finally
+    LeaveCriticalSection(LoaderLock);
+  end;
+end;
+
+function AcquireDefault: boolean;
+begin
+  result := InternalLoad('');
+end;
+
+procedure NeedLibAvif;
+begin
+  NeedCodecReference(LoaderLock, CodecReference, @AcquireDefault,
+    'Cannot load libavif (version 0.8.4 or later required)');
+end;
+
 Procedure LibAvifUnload;
 var
   Mask: TFPUExceptionMask;
 begin
-  // < Reference counting
-  if LibAvifRefCount > 0 then
-    dec(LibAvifRefCount);
-  if LibAvifRefCount > 0 then
-    exit;
-  // >
-  if LibAvifLoaded then
-  begin
+  EnterCriticalSection(LoaderLock);
+  try
     Mask := AvifEnterLibrary;
     try
-      DynLibs.UnloadLibrary(LibAvifHandle);
+      ReleaseLibrary(LibAvifHandle, LibAvifRefCount, CodecReference, @LoadFunctions);
     except
       AvifLeaveLibrary(Mask);
       raise;
     end;
     AvifLeaveLibrary(Mask);
-    LibAvifHandle:=DynLibs.NilHandle;
+  finally
+    LeaveCriticalSection(LoaderLock);
   end;
 end;
+
+initialization
+  InitCriticalSection(LoaderLock);
+finalization
+  FinalizeCodecReference(CodecReference, @LibAvifUnload);
+  DoneCriticalSection(LoaderLock);
 {$ELSE}
 function LibAvifLoaded: boolean;
 begin
   result:=true;
 end;
 function LibAvifLoad (const libfilename:string) :boolean;
+begin
+  result := true;
+end;
+
+procedure NeedLibAvif;
 begin
   //do nothing
 end;

@@ -13,22 +13,18 @@ unit libwebp;
 
 {$PACKRECORDS C}
 {$MINENUMSIZE 4}
-{$mode objfpc}
+{$mode objfpc}{$H+}
 
 interface
 
 uses
   dynlibs;
 
-var
-  {$ifdef windows}
-  AlternateLibWebPFilename : string = 'libwebp.dll';
-  {$endif}
-  LibWebPFilename : string =
-  {$if defined(Win32)}
-    'libwebp32.dll'
-  {$elseif defined(Win64)}
-    'libwebp64.dll'
+const
+  {** Usual name of the library, searched if LibWebPFilename is empty }
+  LibWebPDefaultFilename =
+  {$if defined(windows)}
+    {$ifdef win64}'libwebp64.dll'{$else}'libwebp32.dll'{$endif}
   {$elseif defined(Darwin)}
     'libwebp.6.dylib'
   {$elseif defined(BSD)}
@@ -38,6 +34,19 @@ var
   {$else}
     ''
   {$endif};
+
+var
+  {$ifdef windows}
+  {** Name tried if LibWebPFilename is empty and the usual name is not suitable }
+  AlternateLibWebPFilename : string = 'libwebp.dll';
+  {$endif}
+  {** Name or full path of the library to load, used by the reader, the writer and
+    LibWebPLoad without parameter. If it is empty, the usual names are
+    searched (on Windows: libwebp64.dll or libwebp32.dll, then libwebp.dll, first
+    beside the executable, then in the search path of Windows). Otherwise, only
+    this name is tried, except on Linux and macOS: if it has no path and is not
+    suitable, an installed version that is the same or newer is searched. }
+  LibWebPFilename : string = '';
 
 
 //-----------------------------------------------------------------------------
@@ -532,17 +541,30 @@ var
   LibWebPHandle: TLibHandle = dynlibs.NilHandle; // this will hold our handle for the lib; it functions nicely as a mutli-lib prevention unit as well...
   LibWebPRefCount : LongWord = 0;  // Reference counter
 
+const
+  {** Minimum version supported (encoded as (major shl 16) or (minor shl 8) or revision) }
+  LibWebPMinimumVersion = $000500;
+
 function LibWebPLoaded : boolean; inline;
-Function LibWebPLoad(const libfilename:string = ''): boolean; // load the lib
+{** Acquires a single shared reader/writer reference until unit finalization. }
+procedure NeedLibWebP;
+{** Loads the library. Returns True if a library with the required functions and version is loaded.
+    If libfilename is specified, it is used instead of LibWebPFilename, with the same rules,
+    and the variable is not changed. If the library is already loaded, the parameter is ignored }
+Function LibWebPLoad(const libfilename:string = ''): boolean;
 Procedure LibWebPUnload; // unload and frees the lib from memory : do not forget to call it before close application.
 
 implementation
 
-uses sysutils{$ifdef linux}, linuxlib{$endif}{$ifdef darwin}, darwinlib{$endif};
+uses sysutils, BGRADynLib;
 
 // Internal, version-checked, entry point
 const
   WEBP_ENCODER_ABI_VERSION = $0210;
+
+var
+  LoaderLock: TRTLCriticalSection;
+  CodecReference: boolean;
 
 function WebPConfigInit(const config: PWebPConfig): Integer;
 begin
@@ -560,130 +582,152 @@ begin
   Result := WebPPictureInitInternal(picture, WEBP_ENCODER_ABI_VERSION);
 end;
 
-function LibWebPLoaded: boolean;
+{ Loader: candidate names }
+function CandidateNames: TStringArray;
 begin
- Result := (LibWebPHandle <> dynlibs.NilHandle);
+  {$IF defined(WINDOWS)}
+  result := [LibWebPDefaultFilename, AlternateLibWebPFilename];
+  {$ELSEIF defined(DARWIN)}
+  result := ['libwebp.7.dylib', 'libwebp.6.dylib', 'libwebp.dylib'];
+  {$ELSEIF defined(LINUX)}
+  result := ['libwebp.so.7', 'libwebp.so.6', 'libwebp.so'];
+  {$ELSE}
+  // sonames depend on the system, so the name without version comes first
+  result := ['libwebp.so', 'libwebp.so.7', 'libwebp.so.6'];
+  {$ENDIF}
 end;
 
-Function LibWebPLoad (const libfilename:string) :boolean;
-var
-  thelib: string;
+{ Loader: symbol binding }
+procedure LoadFunctions(AHandle: TLibHandle);
 begin
-  Result := False;
-  if LibWebPHandle<>0 then
-  begin
-   Inc(LibWebPRefCount);
-   result:=true {is it already there ?}
-  end else
-  begin {go & load the library}
-    if libfilename <> '' then
-    begin
-      thelib := libfilename;
-      if Pos(DirectorySeparator, thelib)=0 then
-        thelib := ExtractFilePath(ParamStr(0)) + DirectorySeparator + thelib;
-      LibWebPHandle := DynLibs.SafeLoadLibrary(libfilename); // obtain the handle we want
-    end else
-    begin
-      {$ifdef linux}thelib := FindLinuxLibrary(LibWebPFilename);{$else}
-      {$ifdef darwin}thelib := FindDarwinLibrary(LibWebPFilename);{$else}
-      {$ifdef BSD}thelib := LibWebPFilename;{$else}
-      thelib := ExtractFilePath(ParamStr(0)) + DirectorySeparator + LibWebPFilename;
-      {$endif}{$endif}{$endif}
-      if thelib <> '' then
-        LibWebPHandle := DynLibs.SafeLoadLibrary(thelib); // obtain the handle we want
-      {$IFDEF BSD}
-      // Use the system loader's search path and the port's unversioned alias.
-      // Retain application-local libraries, including the former .so.6 name.
-      if LibWebPHandle = DynLibs.NilHandle then
-      begin
-        thelib := ExtractFilePath(ParamStr(0)) + LibWebPFilename;
-        LibWebPHandle := DynLibs.SafeLoadLibrary(thelib);
-        if (LibWebPHandle = DynLibs.NilHandle) and (LibWebPFilename = 'libwebp.so') then
-          LibWebPHandle := DynLibs.SafeLoadLibrary(ExtractFilePath(ParamStr(0)) + 'libwebp.so.6');
-      end;
-      {$ENDIF}
-      {$IFDEF WINDOWS}
-      // second try on Windows without 32/64 suffix
-      if LibWebPHandle = DynLibs.NilHandle then
-      begin
-        thelib := ExtractFilePath(ParamStr(0)) + DirectorySeparator + AlternateLibWebPFilename;
-        LibWebPHandle := DynLibs.SafeLoadLibrary(thelib); // obtain the handle we want
-      end;
-      {$ENDIF}
-    end;
-    if LibWebPHandle <> DynLibs.NilHandle then
-    begin {now we tie the functions to the VARs from above}
-
-Pointer(WebPGetDecoderVersion):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPGetDecoderVersion'));
-Pointer(WebPGetInfo):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPGetInfo'));
-Pointer(WebPDecodeRGB):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeRGB'));
-Pointer(WebPDecodeRGBA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeRGBA'));
-Pointer(WebPDecodeBGR):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeBGR'));
-Pointer(WebPDecodeBGRA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeBGRA'));
-Pointer(WebPDecodeYUV):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeYUV'));
-Pointer(WebPFree):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPFree'));
-Pointer(WebPDecodeRGBInto):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeRGBInto'));
-Pointer(WebPDecodeRGBAInto):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeRGBAInto'));
-Pointer(WebPDecodeBGRInto):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeBGRInto'));
-Pointer(WebPDecodeBGRAInto):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeBGRAInto'));
-Pointer(WebPDecodeYUVInto):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPDecodeYUVInto'));
-Pointer(WebPINew):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPINew'));
-Pointer(WebPINewRGB):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPINewRGB'));
-Pointer(WebPINewYUV):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPINewYUV'));
-Pointer(WebPIDelete):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPIDelete'));
-Pointer(WebPIAppend):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPIAppend'));
-Pointer(WebPIUpdate):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPIUpdate'));
-Pointer(WebPIDecGetRGB):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPIDecGetRGB'));
-Pointer(WebPIDecGetYUV):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPIDecGetYUV'));
-Pointer(WebPGetEncoderVersion):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPGetEncoderVersion'));
-Pointer(WebPEncodeRGB):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeRGB'));
-Pointer(WebPEncodeBGR):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeBGR'));
-Pointer(WebPEncodeRGBA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeRGBA'));
-Pointer(WebPEncodeBGRA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeBGRA'));
-Pointer(WebPEncodeLosslessRGB):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeLosslessRGB'));
-Pointer(WebPEncodeLosslessBGR):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeLosslessBGR'));
-Pointer(WebPEncodeLosslessRGBA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeLosslessRGBA'));
-Pointer(WebPEncodeLosslessBGRA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncodeLosslessBGRA'));
+  Pointer(WebPGetDecoderVersion) := GetProc(AHandle, 'WebPGetDecoderVersion');
+  Pointer(WebPGetInfo) := GetProc(AHandle, 'WebPGetInfo');
+  Pointer(WebPDecodeRGB) := GetProc(AHandle, 'WebPDecodeRGB');
+  Pointer(WebPDecodeRGBA) := GetProc(AHandle, 'WebPDecodeRGBA');
+  Pointer(WebPDecodeBGR) := GetProc(AHandle, 'WebPDecodeBGR');
+  Pointer(WebPDecodeBGRA) := GetProc(AHandle, 'WebPDecodeBGRA');
+  Pointer(WebPDecodeYUV) := GetProc(AHandle, 'WebPDecodeYUV');
+  Pointer(WebPFree) := GetProc(AHandle, 'WebPFree');
+  Pointer(WebPDecodeRGBInto) := GetProc(AHandle, 'WebPDecodeRGBInto');
+  Pointer(WebPDecodeRGBAInto) := GetProc(AHandle, 'WebPDecodeRGBAInto');
+  Pointer(WebPDecodeBGRInto) := GetProc(AHandle, 'WebPDecodeBGRInto');
+  Pointer(WebPDecodeBGRAInto) := GetProc(AHandle, 'WebPDecodeBGRAInto');
+  Pointer(WebPDecodeYUVInto) := GetProc(AHandle, 'WebPDecodeYUVInto');
+  Pointer(WebPINew) := GetProc(AHandle, 'WebPINew');
+  Pointer(WebPINewRGB) := GetProc(AHandle, 'WebPINewRGB');
+  Pointer(WebPINewYUV) := GetProc(AHandle, 'WebPINewYUV');
+  Pointer(WebPIDelete) := GetProc(AHandle, 'WebPIDelete');
+  Pointer(WebPIAppend) := GetProc(AHandle, 'WebPIAppend');
+  Pointer(WebPIUpdate) := GetProc(AHandle, 'WebPIUpdate');
+  Pointer(WebPIDecGetRGB) := GetProc(AHandle, 'WebPIDecGetRGB');
+  Pointer(WebPIDecGetYUV) := GetProc(AHandle, 'WebPIDecGetYUV');
+  Pointer(WebPGetEncoderVersion) := GetProc(AHandle, 'WebPGetEncoderVersion');
+  Pointer(WebPEncodeRGB) := GetProc(AHandle, 'WebPEncodeRGB');
+  Pointer(WebPEncodeBGR) := GetProc(AHandle, 'WebPEncodeBGR');
+  Pointer(WebPEncodeRGBA) := GetProc(AHandle, 'WebPEncodeRGBA');
+  Pointer(WebPEncodeBGRA) := GetProc(AHandle, 'WebPEncodeBGRA');
+  Pointer(WebPEncodeLosslessRGB) := GetProc(AHandle, 'WebPEncodeLosslessRGB');
+  Pointer(WebPEncodeLosslessBGR) := GetProc(AHandle, 'WebPEncodeLosslessBGR');
+  Pointer(WebPEncodeLosslessRGBA) := GetProc(AHandle, 'WebPEncodeLosslessRGBA');
+  Pointer(WebPEncodeLosslessBGRA) := GetProc(AHandle, 'WebPEncodeLosslessBGRA');
 //Pointer(WebPConfigInit):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPConfigInit'));
 //Pointer(WebPConfigPreset):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPConfigPreset'));
 //Pointer(WebPPictureInit):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureInit'));
-Pointer(WebPPictureAlloc):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureAlloc'));
-Pointer(WebPPictureFree):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureFree'));
-Pointer(WebPPictureCopy):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureCopy'));
-Pointer(WebPPictureCrop):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureCrop'));
-Pointer(WebPPictureImportRGB):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureImportRGB'));
-Pointer(WebPPictureImportRGBA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureImportRGBA'));
-Pointer(WebPPictureImportBGR):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureImportBGR'));
-Pointer(WebPPictureImportBGRA):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureImportBGRA'));
-Pointer(WebPEncode):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPEncode'));
-Pointer(WebPValidateConfig):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPValidateConfig'));
-Pointer(WebPConfigLosslessPreset):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPConfigLosslessPreset'));
-Pointer(WebPMemoryWriterInit):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPMemoryWriterInit'));
-Pointer(WebPMemoryWriterClear):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPMemoryWriterClear'));
-Pointer(WebPMemoryWrite):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPMemoryWrite'));
-Pointer(WebPConfigInitInternal):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPConfigInitInternal'));
-Pointer(WebPPictureInitInternal):=DynLibs.GetProcedureAddress(LibWebPHandle,PChar('WebPPictureInitInternal'));
+  Pointer(WebPPictureAlloc) := GetProc(AHandle, 'WebPPictureAlloc');
+  Pointer(WebPPictureFree) := GetProc(AHandle, 'WebPPictureFree');
+  Pointer(WebPPictureCopy) := GetProc(AHandle, 'WebPPictureCopy');
+  Pointer(WebPPictureCrop) := GetProc(AHandle, 'WebPPictureCrop');
+  Pointer(WebPPictureImportRGB) := GetProc(AHandle, 'WebPPictureImportRGB');
+  Pointer(WebPPictureImportRGBA) := GetProc(AHandle, 'WebPPictureImportRGBA');
+  Pointer(WebPPictureImportBGR) := GetProc(AHandle, 'WebPPictureImportBGR');
+  Pointer(WebPPictureImportBGRA) := GetProc(AHandle, 'WebPPictureImportBGRA');
+  Pointer(WebPEncode) := GetProc(AHandle, 'WebPEncode');
+  Pointer(WebPValidateConfig) := GetProc(AHandle, 'WebPValidateConfig');
+  Pointer(WebPConfigLosslessPreset) := GetProc(AHandle, 'WebPConfigLosslessPreset');
+  Pointer(WebPMemoryWriterInit) := GetProc(AHandle, 'WebPMemoryWriterInit');
+  Pointer(WebPMemoryWriterClear) := GetProc(AHandle, 'WebPMemoryWriterClear');
+  Pointer(WebPMemoryWrite) := GetProc(AHandle, 'WebPMemoryWrite');
+  Pointer(WebPConfigInitInternal) := GetProc(AHandle, 'WebPConfigInitInternal');
+  Pointer(WebPPictureInitInternal) := GetProc(AHandle, 'WebPPictureInitInternal');
+end;
 
-    end;
-    Result := LibWebPLoaded;
-    LibWebPRefCount:=1;
+{ Loader: compatibility }
+{ Functions used to read and write still images. Animations need other functions,
+  which are checked by the units libwebpdemux and libwebpmux }
+function RequiredFunctionsAssigned: boolean;
+begin
+  result := Assigned(WebPGetDecoderVersion) and Assigned(WebPGetInfo) and
+    Assigned(WebPDecodeRGBAInto) and Assigned(WebPDecodeBGRAInto) and
+    Assigned(WebPGetEncoderVersion) and
+    Assigned(WebPConfigInitInternal) and Assigned(WebPConfigLosslessPreset) and
+    Assigned(WebPValidateConfig) and Assigned(WebPPictureInitInternal) and
+    Assigned(WebPPictureImportRGBA) and Assigned(WebPPictureImportBGRA) and
+    Assigned(WebPPictureFree) and Assigned(WebPEncode) and
+    Assigned(WebPMemoryWriterInit) and Assigned(WebPMemoryWriterClear) and
+    Assigned(WebPMemoryWrite);
+end;
+
+{ Checks the functions, then the version }
+function IsSuitable: boolean;
+begin
+  if not RequiredFunctionsAssigned then exit(false);
+  result := (WebPGetDecoderVersion() >= LibWebPMinimumVersion) and
+    (WebPGetEncoderVersion() >= LibWebPMinimumVersion);
+end;
+
+{ Loader: status }
+function LibWebPLoaded: boolean;
+begin
+  EnterCriticalSection(LoaderLock);
+  try
+    result := LibWebPHandle <> dynlibs.NilHandle;
+  finally
+    LeaveCriticalSection(LoaderLock);
   end;
+end;
+
+{ Loader: lifetime }
+function InternalLoad(const libfilename: string): boolean;
+begin
+  result := AcquireLibrary(LibWebPHandle, LibWebPRefCount, libfilename,
+    LibWebPFilename, LibWebPDefaultFilename, @CandidateNames, @LoadFunctions, @IsSuitable);
+end;
+
+function LibWebPLoad(const libfilename: string): boolean;
+begin
+  EnterCriticalSection(LoaderLock);
+  try
+    result := InternalLoad(libfilename);
+  finally
+    LeaveCriticalSection(LoaderLock);
+  end;
+end;
+
+function AcquireDefault: boolean;
+begin
+  result := InternalLoad('');
+end;
+
+procedure NeedLibWebP;
+begin
+  NeedCodecReference(LoaderLock, CodecReference, @AcquireDefault,
+    'Cannot load libwebp (version 0.5 or later required)');
 end;
 
 Procedure LibWebPUnload;
 begin
-  // < Reference counting
-  if LibWebPRefCount > 0 then
-    dec(LibWebPRefCount);
-  if LibWebPRefCount > 0 then
-    exit;
-  // >
-  if LibWebPLoaded then
-  begin
-    DynLibs.UnloadLibrary(LibWebPHandle);
-    LibWebPHandle:=DynLibs.NilHandle;
+  EnterCriticalSection(LoaderLock);
+  try
+    ReleaseLibrary(LibWebPHandle, LibWebPRefCount, CodecReference, @LoadFunctions);
+  finally
+    LeaveCriticalSection(LoaderLock);
   end;
 end;
 
+initialization
+  InitCriticalSection(LoaderLock);
+finalization
+  FinalizeCodecReference(CodecReference, @LibWebPUnload);
+  DoneCriticalSection(LoaderLock);
 end.
 

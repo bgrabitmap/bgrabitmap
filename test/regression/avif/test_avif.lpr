@@ -170,6 +170,13 @@ var
   s: TMemoryStream;
   x, y: integer;
 begin
+  {$IFDEF LINUX}
+  // a former soname set by the program selects a newer installed version
+  LibAvifFilename := 'libavif.so.8';
+  Check(LibAvifLoad, 'Newer version from a former soname');
+  LibAvifUnload;
+  LibAvifFilename := '';
+  {$ENDIF}
   Check(LibAvifLoad, 'Automatic libavif loading');
   try
     WriteLn('libavif ', avifVersion());
@@ -206,6 +213,11 @@ begin
     {$ENDIF}
     TestStandalone;
     Run;
+    NeedLibAvif;
+    NeedLibAvif;
+    LibAvifUnload;
+    LibAvifUnload;
+    Check(LibAvifLoaded, 'Extra unload consumed the reader/writer reference');
   finally
     SetExceptionMask(oldMask);
   end;

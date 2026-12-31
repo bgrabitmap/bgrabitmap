@@ -9,10 +9,14 @@ Install the platform's normal libwebp runtime. The test checks automatic
 loading, repeated-load reference counting, a lossless RGBA encode/decode
 round trip, unloading and an explicitly missing library path.
 
-Linux keeps `FindLinuxLibrary`, which already resolves newer sonames from
-the linker cache. BSD uses the system loader and `libwebp.so`, the alias
-provided by the FreeBSD webp port. Application-local libraries remain a
-fallback, including the previously used `libwebp.so.6` name.
+All the codec units share the same search, in `bgradynlib.pas`, and only
+provide the names. Linux tries the known sonames, then `libwebp.so`, then
+`FindLinuxLibrary`, which finds newer versions in the linker cache. BSD uses
+the system loader, starting with `libwebp.so`, the alias provided by the
+FreeBSD webp port. Application-local libraries remain a fallback.
+
+`test_dynlib.lpr` checks the order of the search on each system, the rules of
+the names set by the program and the choice of the version on Linux.
 
 To exercise the BSD selection logic on Linux with a real libwebp.so.7,
 compile into separate unit/output directories with `-uLINUX -dBSD`.

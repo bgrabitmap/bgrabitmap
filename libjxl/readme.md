@@ -15,18 +15,43 @@ Each DLL is self-contained: `jxl`, `jxl_cms` and `jxl_threads` are linked togeth
 
 Put `libjxl64.dll` (or `libjxl32.dll` for a 32-bit program) beside your executable,
 without renaming it. BGRABitmap loads it automatically when reading or writing a
-JPEG XL image. For each DLL name, it checks the executable folder before
-using the Windows DLL search path.
+JPEG XL image.
 
-To use another build of libjxl, set `LibJxlFilename` (unit `libjxl`) to its name
-or path before loading any JPEG XL image. If its threads library is a separate
-DLL, as in official builds, set `LibJxlThreadsFilename` as well, otherwise
-multithreading is not available:
+If it cannot be loaded, is older than version 0.7 or lacks required functions,
+`libjxl.dll` is tried in the same folder. If neither is suitable, both names are
+searched in the Windows DLL search path, which includes `PATH`. An error is raised if no suitable DLL is found. The thread
+functions are searched in the same DLLs and are optional: without them, a single
+thread is used.
+
+To use another build of libjxl, set `LibJxlFilename` (unit `libjxl`) and
+`LibJxlThreadsFilename` (unit `libjxlthreads`) to their names or paths before
+loading any JPEG XL image. Each library only uses its own variable: if a single
+DLL contains both, set both variables to the same name. Only these names
+are tried. A name without path is searched beside the executable, then in the
+Windows DLL search path: use a full path to load a DLL from a specific folder.
 
 ```pascal
 LibJxlFilename := 'jxl.dll';
 LibJxlThreadsFilename := 'jxl_threads.dll';
 ```
+
+If only `LibJxlFilename` is set, the thread functions are still searched in the
+default DLLs, and a single thread is used if they are not found.
+
+The DLLs can also be loaded explicitly, for example to check them when the
+program starts. Each one has its own function, which returns `False` if the DLL
+cannot be used. Without the second call, BGRABitmap searches the thread
+functions by itself, using `LibJxlThreadsFilename`:
+
+```pascal
+if not LibJxlLoad('jxl.dll') then
+  ShowMessage('Cannot load libjxl');
+if not LibJxlThreadsLoad('jxl_threads.dll') then
+  ShowMessage('JPEG XL images will be processed on a single thread');
+```
+
+Each successful call must be balanced by a call to `LibJxlUnload` or
+`LibJxlThreadsUnload` when the program ends.
 
 ## ⚠️ Color space
 

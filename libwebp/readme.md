@@ -15,9 +15,9 @@ Each DLL is self-contained: `libwebp`, `libwebpdemux` (reading animations), `lib
 
 Put `libwebp64.dll` (or `libwebp32.dll` for a 32-bit program) beside your executable, without renaming it.
 
-BGRABitmap loads it automatically when reading or writing a WebP image, still or animated. For still images only, `libwebp.dll` is tried as well if it is not found.
+BGRABitmap loads it automatically when reading or writing a WebP image, still or animated. If it cannot be loaded, is older than version 0.5 or lacks required functions, `libwebp.dll` is tried in the same folder. If neither is suitable, both names are searched in the Windows DLL search path, which includes `PATH`. The demux and mux functions are only required for animations: a DLL without them, such as version 1.0.3, can still be used for still images. An error is raised if no suitable DLL is found.
 
-To use another build of libwebp, set `LibWebPFilename` (unit `libwebp`) before loading or saving any WebP image. It is used for animations as well. If the build is made of separate DLLs, set the three names, and take the three DLLs from the same build:
+To use another build of libwebp, set `LibWebPFilename` (unit `libwebp`) to its name or full path before loading or saving any WebP image. Only that name is tried. A name without path is searched beside the executable, then in the Windows DLL search path: use a full path to load a DLL from a specific folder. Each library only uses its own variable: to read and write animations, set `LibWebPDemuxFilename` and `LibWebPMuxFilename` as well, to the same name if a single DLL contains everything. If the build is made of separate DLLs, take the three DLLs from the same build:
 
 ```pascal
 LibWebPFilename := 'libwebp.dll';

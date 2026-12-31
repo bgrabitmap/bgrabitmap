@@ -36,7 +36,7 @@
     <Description Value="Drawing routines with alpha blending and antialiasing"/>
     <License Value="modified LGPL"/>
     <Version Major="11" Minor="8"/>
-    <Files Count="115">
+    <Files Count="117">
       <Item1>
         <Filename Value="bgraanimatedgif.pas"/>
         <UnitName Value="BGRAAnimatedGif"/>
@@ -497,6 +497,14 @@
         <Filename Value="libwebpmux.pas"/>
         <UnitName Value="libwebpmux"/>
       </Item115>
+      <Item116>
+        <Filename Value="bgradynlib.pas"/>
+        <UnitName Value="BGRADynLib"/>
+      </Item116>
+      <Item117>
+        <Filename Value="libjxlthreads.pas"/>
+        <UnitName Value="libjxlthreads"/>
+      </Item117>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

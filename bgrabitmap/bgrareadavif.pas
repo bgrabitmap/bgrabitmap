@@ -26,19 +26,6 @@ implementation
 
 uses avifbgra,libavif, BGRABitmapTypes, BGRABitmap;
 
-var
-  MyLibAvifLoaded: boolean;
-
-procedure NeedLibAvif;
-begin
-  if not MyLibAvifLoaded then
-  begin
-    if not LibAvifLoad then
-      raise exception.Create('Cannot find libavif library ('+LibAvifFilename+')');
-    MyLibAvifLoaded:= true;
-  end;
-end;
-
 { TBGRAReaderAvif }
 
 procedure TBGRAReaderAvif.InternalRead(Str: TStream; Img: TFPCustomImage);
@@ -100,14 +87,6 @@ end;
 
 initialization
   BGRARegisterImageReader(ifAvif, TBGRAReaderAvif, True, 'AVIF Still Image Format', 'avif');
-
-finalization
-
-  if MyLibAvifLoaded then
-  begin
-    LibAvifUnload;
-    MyLibAvifLoaded:= false;
-  end;
 
 end.
 

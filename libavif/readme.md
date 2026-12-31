@@ -14,15 +14,12 @@ Each DLL is self-contained: `libavif` is linked together with the AV1 codecs, `l
 ## 💡 Usage
 
 Put `libavif64.dll` (or `libavif32.dll` for a 32-bit program) beside your executable without renaming it.
-BGRABitmap tries that file first when reading or writing AVIF images. If it cannot be loaded, BGRABitmap tries `libavif.dll` in the same folder for compatibility with existing applications.
+BGRABitmap tries that file first when reading or writing AVIF images. If it cannot be loaded, is older than version 0.8.4 or lacks required functions, BGRABitmap tries `libavif.dll` in the same folder for compatibility with existing applications. If neither is suitable, both names are searched in the Windows DLL search path, which includes `PATH`. An error is raised if no suitable DLL is found.
 
-To use a different build, pass its full path before reading or writing any AVIF image:
+To use a different build, set `LibAvifFilename` (unit `libavif`) to its name or full path before reading or writing any AVIF image. Only that name is tried. A name without path is searched beside the executable, then in the Windows DLL search path: use a full path to load a DLL from a specific folder.
 
 ```pascal
-uses libavif;
-
-if not LibAvifLoad('C:\MyApp\codecs\libavif.dll') then
-  ShowMessage('Cannot load libavif');
+LibAvifFilename := 'C:\MyApp\codecs\libavif.dll';
 ```
 
 ## 🔧 How the DLLs are built

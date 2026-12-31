@@ -149,7 +149,7 @@ Do not run the scripts of several libraries at the same time: they share the com
 - What matters is whether the program is 32-bit or 64-bit, not Windows.
 - For BGRABitmap, copy the matching DLL beside the executable without renaming it. The Windows binding tries
   `libavif64.dll` or `libavif32.dll` according to the program's architecture, then `libavif.dll` in the same folder
-  if the first DLL cannot be loaded. Older bindings that only look for `libavif.dll` require that name or an explicit call to `LibAvifLoad`.
+  if the first DLL cannot be loaded, is older than version 0.8.4 or lacks required functions, and finally both names in the Windows DLL search path. Older bindings that only look for `libavif.dll` require that name or an explicit call to `LibAvifLoad`.
 - If you distribute them, include the `.txt` license files found next to them.
 - They use the UCRT runtime, which is included in Windows 10 and 11. On Windows 8 and 8.1, the UCRT is available via
   [update KB2999226](https://support.microsoft.com/help/2999226). The script does not verify compatibility with those systems.

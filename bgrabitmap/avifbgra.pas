@@ -1405,7 +1405,7 @@ var
 begin
   result := nil;
   if not LibAvifLoad then
-    raise EAvifException.Create('Cannot load libavif');
+    raise EAvifException.Create('Cannot load libavif (version 0.8.4 or later required)');
   try
     Mask := AvifEnterLibrary;
     try
@@ -1666,7 +1666,7 @@ var
 begin
   result := nil;
   if not LibAvifLoad then
-    raise EAvifException.Create('Cannot load libavif');
+    raise EAvifException.Create('Cannot load libavif (version 0.8.4 or later required)');
   try
     Mask := AvifEnterLibrary;
     try

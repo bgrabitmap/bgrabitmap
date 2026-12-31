@@ -15,6 +15,7 @@ orashortread/test_orashortread.lpr|core
 tiffjpeg/test_tiffjpeg.lpr|nogui
 tiffjpeg/test_tiffjpeg_generic.lpr|nogui
 svguse/test_svguse.lpr|core
+webploader/test_dynlib.lpr|core
 webploader/test_webploader.lpr|webp
 webpanim/test_webpanim.lpr|webp
 webpfactory/test_webpfactory.lpr|webp
