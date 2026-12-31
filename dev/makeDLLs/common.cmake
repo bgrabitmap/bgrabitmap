@@ -121,7 +121,8 @@ macro(begin library bit)
   set(DLL "${PACKAGE}/${NAME}.dll")
   set(IMPORT_LIBRARY "${WORK}/lib${NAME}.dll.a")
   message(STATUS "=== ${NAME}: building")
-  # The DLL is removed too, so that a failure never leaves an old one in dist.
+  # Remove the previous DLL when this target starts building. Failures during
+  # source extraction or compiler setup leave the previous DLL untouched.
   file(REMOVE_RECURSE "${WORK}" "${DLL}")
   file(MAKE_DIRECTORY "${WORK}" "${PACKAGE}")
 endmacro()
@@ -207,6 +208,7 @@ function(link_dll)
   endforeach()
   run("${LLVM}/bin/${TRIPLE}-clang++${EXE}" -shared -static -s -o "${DLL}"
     "${WORK}/${NAME}.def" -Wl,--gc-sections -Wl,--icf=safe
+    -Wl,--no-insert-timestamp
     -Wl,--start-group ${A_LIBRARIES} -Wl,--end-group -lpthread
     "-Wl,--out-implib,${IMPORT_LIBRARY}")
   # The DLL must depend only on files that are part of Windows.

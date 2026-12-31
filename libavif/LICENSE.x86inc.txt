@@ -1,9 +1,13 @@
-Copyright (C) 2005-2012 x264 project
+x86inc.asm in libaom:
+Copyright (C) 2005-2019 x264 project
+
+x86inc.asm in dav1d:
+Copyright (C) 2005-2024 x264 project
 
 Authors: Loren Merritt <lorenm@u.washington.edu>
+         Henrik Gramner <henrik@gramner.com>
          Anton Mitrofanov <BugMaster@narod.ru>
-         Jason Garrett-Glaser <darkshikari@gmail.com>
-         Henrik Gramner <hengar-6@student.ltu.se>
+         Fiona Glaser <fiona@x264.com>
 
 Permission to use, copy, modify, and/or distribute this software for any
 purpose with or without fee is hereby granted, provided that the above
