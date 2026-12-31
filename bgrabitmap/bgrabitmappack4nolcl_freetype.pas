@@ -14,7 +14,7 @@ uses
   BGRAGradients, BGRAGradientScanner, BGRALayers, BGRAMatrix3D, 
   BGRAOpenRaster, BGRAPaintNet, BGRAPath, BGRAPen, BGRAPhongTypes, 
   BGRAPolygon, BGRAPolygonAliased, BGRAResample, BGRAScene3D, 
-  BGRASliceScaling, BGRALightness, BGRASSE, BGRAStreamLayers, BGRAText, BGRATextFX,
+  BGRASliceScaling, BGRASSE, BGRAStreamLayers, BGRAText, BGRATextFX, 
   BGRATransform, BGRATypewriter, BGRAVectorize, BGRAGrayscaleMask, 
   BGRAReadBMP, BGRAReadGif, BGRAReadPCX, BGRAReadPng, BGRAReadPSD, 
   BGRAThumbnail, BGRAReadTGA, BGRAReadIco, BGRAReadJpeg, BGRAReadLzp, 
@@ -30,8 +30,8 @@ uses
   UniversalDrawer, LinearRGBABitmap, XYZABitmap, BGRAWriteTiff, 
   WordXYZABitmap, ExpandedBitmap, libwebp, linuxlib, BGRAReadWebP, 
   BGRAWriteWebP, BGRAClasses, avifbgra, libavif, BGRAWriteAvif, BGRAReadAvif, 
-  darwinlib, BGRAWriteJpeg, BGRAWriteBMP, BGRAWritePCX, BGRAFreeType, BGRAPDF,
-  libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux, libwebpmux;
+  darwinlib, BGRAWriteJpeg, BGRAWriteBMP, BGRAWritePCX, BGRAFreeType, BGRAPDF, 
+  BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux, libwebpmux;
 
 implementation
 
