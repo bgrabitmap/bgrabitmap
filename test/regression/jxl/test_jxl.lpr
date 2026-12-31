@@ -4,7 +4,7 @@ program TestJxl;
 uses
   {$IFDEF UNIX}cthreads, cwstring,{$ENDIF}
   Classes, SysUtils, Math, FPImage, BGRABitmap, BGRABitmapTypes, BGRAGraphics,
-  BGRAAnimatedGif, BGRAGifFormat, BGRAReadJxl, BGRAWriteJxl, libjxl;
+  BGRAAnimatedGif, BGRAGifFormat, BGRAReadJxl, BGRAWriteJxl, libjxl, libjxlthreads;
 
 type
   TShortReadStream = class(TMemoryStream)
@@ -220,12 +220,42 @@ begin
     Require(LibJxlLoad and (LibJxlRefCount = 2), 'Repeated load reference count failed');
     LibJxlUnload;
     Require(LibJxlLoaded and (LibJxlRefCount = 1), 'Premature unload');
-    WriteLn('libjxl ', LibJxlVersionString, ', threads: ', LibJxlThreadsAvailable);
+    WriteLn('libjxl ', LibJxlVersionString);
+    Require(not LibJxlThreadsLoaded, 'Loading the core also loaded the threads');
   finally
     LibJxlUnload;
   end;
   Require(not LibJxlLoaded, 'Final unload failed');
+  Require(not Assigned(JxlDecoderVersion), 'Final unload left component symbols assigned');
   Require(not LibJxlLoad('/nonexistent-test-dir/libjxl.so'), 'Explicit missing path unexpectedly loaded');
+  // the threads are optional: a failed search is not an error
+  Require(not LibJxlThreadsLoad('/nonexistent-test-dir/jxl_threads'), 'Missing threads library loaded');
+  LibJxlThreadsFilename := '/nonexistent-test-dir/jxl_threads';
+  Require(not NeedLibJxlThreads and not NeedLibJxlThreads, 'Missing chosen threads must not trigger a search');
+  LibJxlThreadsFilename := '';
+  LibJxlFilename := '/nonexistent-test-dir/libjxl.so';
+  Require(not LibJxlLoad, 'Missing chosen library must not trigger a search');
+  LibJxlFilename := '';
+  // both libraries are loaded and unloaded independently
+  if LibJxlThreadsLoad then
+  begin
+    WriteLn('libjxl_threads available');
+    Require(not LibJxlLoaded, 'Loading threads also loaded the core');
+    Require(LibJxlLoad, 'Core load failed');
+    LibJxlUnload;
+    Require(LibJxlThreadsLoaded and Assigned(JxlThreadParallelRunnerCreate),
+      'Core unload released the threads');
+    LibJxlThreadsUnload;
+    Require(not LibJxlThreadsLoaded and not Assigned(JxlThreadParallelRunnerCreate),
+      'Final threads unload left the runner bound');
+    // a changed name allows a new search after a failure
+    Require(NeedLibJxlThreads and NeedLibJxlThreads, 'Threads not found after a failed search');
+    LibJxlThreadsUnload;
+    LibJxlThreadsUnload;
+    Require(LibJxlThreadsLoaded and Assigned(JxlThreadParallelRunnerCreate),
+      'Extra unload consumed the reader/writer reference');
+  end else
+    WriteLn('libjxl_threads not available');
   // keep the library loaded for the raw encoder
   Require(LibJxlLoad, 'Reload failed');
 end;

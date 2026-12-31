@@ -68,19 +68,6 @@ implementation
 uses libwebp, libwebpdemux,
   BGRABitmap; // Ensures BGRABitmapFactory is initialized.
 
-var
-  MyLibWebPLoaded: boolean;
-
-procedure NeedLibWebP;
-begin
-  if not MyLibWebPLoaded then
-  begin
-    if not LibWebPLoad then
-      raise exception.Create('Cannot find libwebp library ('+LibWebPFilename+')');
-    MyLibWebPLoaded:= true;
-  end;
-end;
-
 { Copies a bitmap into a generic image }
 procedure CopyToImage(ASource: TBGRACustomBitmap; Img: TFPCustomImage);
 var
@@ -380,13 +367,5 @@ end;
 
 initialization
   BGRARegisterImageReader(ifWebP, TBGRAReaderWebP, True, 'WebP Image Format', 'webp');
-
-finalization
-
-  if MyLibWebPLoaded then
-  begin
-    LibWebPUnload;
-    MyLibWebPLoaded:= false;
-  end;
 
 end.

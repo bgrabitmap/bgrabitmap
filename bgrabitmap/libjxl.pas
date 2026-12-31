@@ -21,14 +21,25 @@ interface
 uses
   dynlibs, Math;
 
+const
+  {** Usual name of the library, searched if LibJxlFilename is empty }
+  LibJxlDefaultFilename =
+  {$IF defined(WINDOWS)}
+    {$IFDEF WIN64}'libjxl64.dll'{$ELSE}'libjxl32.dll'{$ENDIF}
+  {$ELSEIF defined(DARWIN)}
+    'libjxl.dylib'
+  {$ELSE}
+    'libjxl.so'
+  {$ENDIF};
+
 var
-  {** Name of the library to load. If empty, a list of usual names is tried
-    (on Windows: libjxl64.dll or libjxl32.dll, then libjxl.dll, then
-    the same names without the lib prefix) }
+  {** Name or full path of the library to load, used by the reader, the writer and
+    LibJxlLoad without parameter. If it is empty, the usual names are
+    searched (on Windows: libjxl64.dll or libjxl32.dll, then libjxl.dll, first
+    beside the executable, then in the search path of Windows). Otherwise, only
+    this name is tried, except on Linux and macOS: if it has no path and is not
+    suitable, an installed version that is the same or newer is searched. }
   LibJxlFilename: string = '';
-  {** Name of the threads library to load. If empty, a list of usual names is tried.
-      It is optional. On Windows, the functions may also be included in the main DLL. }
-  LibJxlThreadsFilename: string = '';
 
 const
   JXL_TRUE = 1;
@@ -294,26 +305,21 @@ var
     const source: PJxlEncoderFrameSettings): PJxlEncoderFrameSettings; cdecl;
   JxlColorEncodingSetToSRGB: procedure(color_encoding: PJxlColorEncoding; is_gray: JXL_BOOL); cdecl;
 
-  { Threads (optional, may be nil) }
-  JxlThreadParallelRunner: JxlParallelRunner;
-  JxlThreadParallelRunnerCreate: function(const memory_manager: Pointer;
-    num_worker_threads: SizeUInt): Pointer; cdecl;
-  JxlThreadParallelRunnerDestroy: procedure(runner_opaque: Pointer); cdecl;
-  JxlThreadParallelRunnerDefaultNumWorkerThreads: function: SizeUInt; cdecl;
-
 var
   LibJxlHandle: TLibHandle = dynlibs.NilHandle;
-  LibJxlThreadsHandle: TLibHandle = dynlibs.NilHandle;
   LibJxlRefCount: LongWord = 0;
 
-{** Minimum version of libjxl supported (encoded as major*1000000 + minor*1000 + patch) }
 const
+  {** Minimum version supported (encoded as major*1000000 + minor*1000 + patch) }
   LibJxlMinimumVersion = 7000;
 
 function LibJxlLoaded: boolean;
 {** Acquires a single shared reader/writer reference until unit finalization. }
 procedure NeedLibJxl;
-{** Loads the library. Returns True if loaded and all required functions are present }
+{** Loads the library. Returns True if loaded and all required functions are present.
+  If libfilename is specified, it is used instead of LibJxlFilename, with the same
+  rules, and the variable is not changed. If the library is already loaded,
+  the parameter is ignored. The threads are in another unit: see LibJxlThreadsLoad }
 function LibJxlLoad(const libfilename: string = ''): boolean;
 {** Unloads the library when the reference count reaches zero }
 procedure LibJxlUnload;
@@ -321,14 +327,12 @@ procedure LibJxlUnload;
 function JxlEnterLibrary: TFPUExceptionMask;
 {** Restores the floating point exception mask returned by JxlEnterLibrary }
 procedure JxlLeaveLibrary(const AMask: TFPUExceptionMask);
-{** Returns True if the thread functions are available }
-function LibJxlThreadsAvailable: boolean;
 {** Version as a string (major.minor.patch) }
 function LibJxlVersionString: string;
 
 implementation
 
-uses SysUtils;
+uses SysUtils, BGRADynLib;
 
 var
   LoaderLock: TRTLCriticalSection;
@@ -336,64 +340,45 @@ var
 
 function JxlEnterLibrary: TFPUExceptionMask;
 begin
-  result := GetExceptionMask;
-  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
-                    exOverflow, exUnderflow, exPrecision]);
+  result := MaskFPUExceptions;
 end;
 
 procedure JxlLeaveLibrary(const AMask: TFPUExceptionMask);
 begin
-  SetExceptionMask(AMask);
+  RestoreFPUMask(AMask);
 end;
 
-function TryLoad(const AName: string): TLibHandle;
-begin
-  result := dynlibs.NilHandle;
-  if AName = '' then exit;
-  {$IFDEF WINDOWS}
-  if (Pos(PathDelim, AName) = 0) then
-  begin
-    result := DynLibs.SafeLoadLibrary(ExtractFilePath(ParamStr(0)) + AName);
-    if result <> dynlibs.NilHandle then exit;
-  end;
-  {$ENDIF}
-  result := DynLibs.SafeLoadLibrary(AName);
-end;
-
-{ Returns the list of library names to try for the given base name
-  (for example 'jxl' or 'jxl_threads') }
-function CandidateNames(const ABase: string): TStringArray;
-{$IF not defined(WINDOWS) and not defined(DARWIN)}
+{ Loader: candidate names }
+function CandidateNames: TStringArray;
+{$IFNDEF WINDOWS}
 var
-  minor: integer;
+  version: integer;
 {$ENDIF}
 begin
-  result := nil;
   {$IF defined(WINDOWS)}
-  // Prefer bundled names, then try names without the lib prefix.
-  result := ['lib' + ABase + {$IFDEF WIN64}'64'{$ELSE}'32'{$ENDIF} + '.dll',
-             'lib' + ABase + '.dll',
-             ABase + {$IFDEF WIN64}'64'{$ELSE}'32'{$ENDIF} + '.dll',
-             ABase + '.dll'];
+  // the DLL provided in the libjxl folder of the repository contains libjxl
+  // and libjxl_threads, then the name without 32/64 suffix
+  result := [LibJxlDefaultFilename, 'libjxl.dll'];
   {$ELSEIF defined(DARWIN)}
-  result := ['/opt/homebrew/lib/lib' + ABase + '.dylib',
-             '/usr/local/lib/lib' + ABase + '.dylib',
-             'lib' + ABase + '.dylib'];
+  result := nil;
+  for version := 30 downto 7 do
+    Insert('libjxl.0.' + IntToStr(version) + '.dylib', result, length(result));
+  Insert('libjxl.dylib', result, length(result));
+  {$ELSEIF defined(LINUX)}
+  result := nil;
+  for version := 30 downto 7 do
+    Insert('libjxl.so.0.' + IntToStr(version), result, length(result));
+  Insert('libjxl.so', result, length(result));
   {$ELSE}
-  // the soname of libjxl contains the minor version (libjxl.so.0.11)
-  for minor := 30 downto 7 do
-    Insert('lib' + ABase + '.so.0.' + IntToStr(minor), result, length(result));
-  Insert('lib' + ABase + '.so', result, length(result));
+  // sonames depend on the system, so the name without version comes first
+  result := ['libjxl.so'];
+  for version := 30 downto 7 do
+    Insert('libjxl.so.0.' + IntToStr(version), result, length(result));
   {$ENDIF}
 end;
 
-function GetProc(AHandle: TLibHandle; const AName: string): Pointer;
-begin
-  if AHandle = dynlibs.NilHandle then exit(nil);
-  result := DynLibs.GetProcedureAddress(AHandle, PChar(AName));
-end;
-
-procedure LoadCoreFunctions(AHandle: TLibHandle);
+{ Loader: symbol binding }
+procedure LoadFunctions(AHandle: TLibHandle);
 begin
   Pointer(JxlDecoderVersion) := GetProc(AHandle, 'JxlDecoderVersion');
   Pointer(JxlSignatureCheck) := GetProc(AHandle, 'JxlSignatureCheck');
@@ -439,15 +424,7 @@ begin
   Pointer(JxlColorEncodingSetToSRGB) := GetProc(AHandle, 'JxlColorEncodingSetToSRGB');
 end;
 
-procedure LoadThreadFunctions(AHandle: TLibHandle);
-begin
-  JxlThreadParallelRunner := GetProc(AHandle, 'JxlThreadParallelRunner');
-  Pointer(JxlThreadParallelRunnerCreate) := GetProc(AHandle, 'JxlThreadParallelRunnerCreate');
-  Pointer(JxlThreadParallelRunnerDestroy) := GetProc(AHandle, 'JxlThreadParallelRunnerDestroy');
-  Pointer(JxlThreadParallelRunnerDefaultNumWorkerThreads) :=
-    GetProc(AHandle, 'JxlThreadParallelRunnerDefaultNumWorkerThreads');
-end;
-
+{ Loader: compatibility }
 function RequiredFunctionsAssigned: boolean;
 begin
   result := Assigned(JxlDecoderVersion) and Assigned(JxlSignatureCheck) and
@@ -468,28 +445,18 @@ begin
     Assigned(JxlEncoderFrameSettingsCreate) and Assigned(JxlColorEncodingSetToSRGB);
 end;
 
+function IsSuitable: boolean;
+begin
+  if not RequiredFunctionsAssigned then exit(false);
+  result := JxlDecoderVersion() >= LibJxlMinimumVersion;
+end;
+
+{ Loader: status }
 function LibJxlLoaded: boolean;
 begin
   EnterCriticalSection(LoaderLock);
   try
     result := LibJxlHandle <> dynlibs.NilHandle;
-  finally
-    LeaveCriticalSection(LoaderLock);
-  end;
-end;
-
-function ThreadFunctionsAssigned: boolean;
-begin
-  result := Assigned(JxlThreadParallelRunner) and Assigned(JxlThreadParallelRunnerCreate)
-    and Assigned(JxlThreadParallelRunnerDestroy)
-    and Assigned(JxlThreadParallelRunnerDefaultNumWorkerThreads);
-end;
-
-function LibJxlThreadsAvailable: boolean;
-begin
-  EnterCriticalSection(LoaderLock);
-  try
-    result := ThreadFunctionsAssigned;
   finally
     LeaveCriticalSection(LoaderLock);
   end;
@@ -515,111 +482,22 @@ begin
   result := IntToStr(v div 1000000) + '.' + IntToStr((v div 1000) mod 1000) + '.' + IntToStr(v mod 1000);
 end;
 
-procedure DoInternalUnload;
-begin
-  if LibJxlThreadsHandle <> dynlibs.NilHandle then
-  begin
-    DynLibs.UnloadLibrary(LibJxlThreadsHandle);
-    LibJxlThreadsHandle := dynlibs.NilHandle;
-  end;
-  if LibJxlHandle <> dynlibs.NilHandle then
-  begin
-    DynLibs.UnloadLibrary(LibJxlHandle);
-    LibJxlHandle := dynlibs.NilHandle;
-  end;
-  LoadCoreFunctions(dynlibs.NilHandle);
-  LoadThreadFunctions(dynlibs.NilHandle);
-end;
-
-{ Unloading runs the static destructors of the library }
-procedure InternalUnload;
-var
-  oldMask: TFPUExceptionMask;
-begin
-  oldMask := JxlEnterLibrary;
-  try
-    DoInternalUnload;
-  finally
-    JxlLeaveLibrary(oldMask);
-  end;
-end;
-
-function DoInternalLoad(const libfilename: string): boolean;
-var
-  names: TStringArray;
-  i: integer;
-begin
-  if libfilename <> '' then
-    LibJxlHandle := TryLoad(libfilename)
-  else if LibJxlFilename <> '' then
-    LibJxlHandle := TryLoad(LibJxlFilename)
-  else
-  begin
-    names := CandidateNames('jxl');
-    for i := 0 to high(names) do
-    begin
-      LibJxlHandle := TryLoad(names[i]);
-      if LibJxlHandle <> dynlibs.NilHandle then break;
-    end;
-  end;
-  if LibJxlHandle = dynlibs.NilHandle then exit(false);
-
-  LoadCoreFunctions(LibJxlHandle);
-
-  if not RequiredFunctionsAssigned or (JxlDecoderVersion() < LibJxlMinimumVersion) then
-  begin
-    InternalUnload;
-    exit(false);
-  end;
-
-  // threads: some builds (e.g. single DLL) include them in the main library
-  LoadThreadFunctions(LibJxlHandle);
-  if not ThreadFunctionsAssigned then
-  begin
-    if LibJxlThreadsFilename <> '' then
-      LibJxlThreadsHandle := TryLoad(LibJxlThreadsFilename)
-    else
-    begin
-      names := CandidateNames('jxl_threads');
-      for i := 0 to high(names) do
-      begin
-        LibJxlThreadsHandle := TryLoad(names[i]);
-        if LibJxlThreadsHandle <> dynlibs.NilHandle then break;
-      end;
-    end;
-    LoadThreadFunctions(LibJxlThreadsHandle);
-    if not ThreadFunctionsAssigned then
-    begin
-      if LibJxlThreadsHandle <> dynlibs.NilHandle then
-      begin
-        DynLibs.UnloadLibrary(LibJxlThreadsHandle);
-        LibJxlThreadsHandle := dynlibs.NilHandle;
-      end;
-      LoadThreadFunctions(dynlibs.NilHandle);
-    end;
-  end;
-
-  LibJxlRefCount := 1;
-  result := true;
-end;
-
+{ Loader: lifetime }
 { Loading runs the static initializers of the library, which can raise
   floating point exceptions when they are not masked }
 function InternalLoad(const libfilename: string): boolean;
 var
   oldMask: TFPUExceptionMask;
 begin
-  if LibJxlHandle <> dynlibs.NilHandle then
-  begin
-    Inc(LibJxlRefCount);
-    exit(true);
-  end;
   oldMask := JxlEnterLibrary;
   try
-    result := DoInternalLoad(libfilename);
-  finally
+    result := AcquireLibrary(LibJxlHandle, LibJxlRefCount, libfilename,
+      LibJxlFilename, LibJxlDefaultFilename, @CandidateNames, @LoadFunctions, @IsSuitable);
+  except
     JxlLeaveLibrary(oldMask);
+    raise;
   end;
+  JxlLeaveLibrary(oldMask);
 end;
 
 function LibJxlLoad(const libfilename: string): boolean;
@@ -632,26 +510,32 @@ begin
   end;
 end;
 
-procedure NeedLibJxl;
+function AcquireDefault: boolean;
 begin
-  EnterCriticalSection(LoaderLock);
-  try
-    if CodecReference then exit;
-    if not InternalLoad('') then
-      raise Exception.Create('Cannot load libjxl library (version 0.7 or later)');
-    CodecReference := true;
-  finally
-    LeaveCriticalSection(LoaderLock);
-  end;
+  result := InternalLoad('');
 end;
 
+procedure NeedLibJxl;
+begin
+  NeedCodecReference(LoaderLock, CodecReference, @AcquireDefault,
+    'Cannot load libjxl (version 0.7 or later required)');
+end;
+
+{ Unloading runs the static destructors of the library }
 procedure LibJxlUnload;
+var
+  oldMask: TFPUExceptionMask;
 begin
   EnterCriticalSection(LoaderLock);
   try
-    if LibJxlRefCount <= Ord(CodecReference) then exit;
-    dec(LibJxlRefCount);
-    if LibJxlRefCount = 0 then InternalUnload;
+    oldMask := JxlEnterLibrary;
+    try
+      ReleaseLibrary(LibJxlHandle, LibJxlRefCount, CodecReference, @LoadFunctions);
+    except
+      JxlLeaveLibrary(oldMask);
+      raise;
+    end;
+    JxlLeaveLibrary(oldMask);
   finally
     LeaveCriticalSection(LoaderLock);
   end;
@@ -659,11 +543,8 @@ end;
 
 initialization
   InitCriticalSection(LoaderLock);
+
 finalization
-  if CodecReference then
-  begin
-    CodecReference := false;
-    LibJxlUnload;
-  end;
+  FinalizeCodecReference(CodecReference, @LibJxlUnload);
   DoneCriticalSection(LoaderLock);
 end.

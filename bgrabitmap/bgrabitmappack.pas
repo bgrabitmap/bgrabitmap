@@ -33,7 +33,7 @@ uses
   BGRAWriteAvif, BGRAReadAvif, darwinlib, BGRAWriteJpeg, BGRAWriteBMP, 
   BGRAWritePCX, BGRAPapers, BGRAPNGComn, BGRACustomTextFX, BGRAPDF, 
   BGRAReadPNM, BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux,
-  libwebpmux;
+  libwebpmux, BGRADynLib, libjxlthreads;
 
 implementation
 

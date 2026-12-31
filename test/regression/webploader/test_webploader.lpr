@@ -41,7 +41,29 @@ begin
       WriteLn('PASS: automatic library load, reference counting, WebP lossless round trip; decoder=', WebPGetDecoderVersion());
     finally LibWebPUnload; end;
     Require(not LibWebPLoaded, 'Final unload failed');
+    Require(not Assigned(WebPGetDecoderVersion) and not Assigned(WebPEncode),
+      'Final unload left WebP function pointers assigned');
     Require(not LibWebPLoad('/nonexistent-codex-test/libwebp.so'), 'Explicit missing path unexpectedly loaded');
+    {$IFDEF LINUX}
+    // a former soname set by the program selects a newer installed version
+    LibWebPFilename := 'libwebp.so.5';
+    Require(LibWebPLoad, 'Newer version not found from a former soname');
+    LibWebPUnload;
+    LibWebPFilename := '';
+    Require(LibWebPLoad('libwebp.so.5'), 'Parameter must have the same rules as the variable');
+    LibWebPUnload;
+    Require(LibWebPFilename = '', 'Parameter must not change the variable');
+    LibWebPFilename := '/nonexistent-codex-test/libwebp.so';
+    Require(not LibWebPLoad, 'Missing full path must not trigger a search');
+    {$ENDIF}
+    // an empty name restores the default search
+    LibWebPFilename := '';
+    NeedLibWebP;
+    NeedLibWebP;
+    LibWebPUnload;
+    LibWebPUnload;
+    Require(LibWebPLoaded and (LibWebPRefCount = 1) and Assigned(WebPEncode),
+      'Extra unload consumed the reader/writer reference');
   except
     on E: Exception do
     begin

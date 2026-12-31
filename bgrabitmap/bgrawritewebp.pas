@@ -67,26 +67,6 @@ implementation
 uses
   BGRABitmap; // Ensures BGRABitmapFactory is initialized.
 
-var
-  MyLibWebPLoaded: boolean;
-
-procedure NeedLibWebP;
-begin
-  if not MyLibWebPLoaded then
-  begin
-    if not LibWebPLoad then
-      raise exception.Create('Cannot find libwebp library ('+LibWebPFilename+')');
-    MyLibWebPLoaded:= true;
-  end;
-  if not (Assigned(WebPConfigInitInternal) and Assigned(WebPConfigLosslessPreset)
-    and Assigned(WebPValidateConfig) and Assigned(WebPPictureInitInternal)
-    and Assigned(WebPPictureImportRGBA) and Assigned(WebPPictureImportBGRA)
-    and Assigned(WebPPictureFree) and Assigned(WebPEncode)
-    and Assigned(WebPMemoryWriterInit) and Assigned(WebPMemoryWriterClear)
-    and Assigned(WebPMemoryWrite)) then
-    raise exception.Create('libwebp does not provide the required encoder API');
-end;
-
 { TBGRAWriterWebP }
 
 procedure TBGRAWriterWebP.SetCompressionEffort(AValue: Integer);
@@ -309,13 +289,5 @@ end;
 
 initialization
   BGRARegisterImageWriter(ifWebP, TBGRAWriterWebP, True, 'WebP Image Format', 'webp');
-
-finalization
-
-  if MyLibWebPLoaded then
-  begin
-    LibWebPUnload;
-    MyLibWebPLoaded:= false;
-  end;
 
 end.

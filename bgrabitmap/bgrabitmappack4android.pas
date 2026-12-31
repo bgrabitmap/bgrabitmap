@@ -25,7 +25,7 @@ uses
   BGRASpriteGL, BGRAOpenGLType, BGRACanvasGL, BGRAPhoxo, BGRAFilterScanner, 
   BGRAFilterType, BGRAFilterBlur, BGRAMultiFileType, BGRAWinResource, 
   BGRAUnicode, BGRAClasses, BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl, 
-  libwebpdemux, libwebpmux;
+  libwebpdemux, libwebpmux, BGRADynLib, libjxlthreads;
 
 implementation
 

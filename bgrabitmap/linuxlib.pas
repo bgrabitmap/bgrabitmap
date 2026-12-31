@@ -56,6 +56,12 @@ uses
   check the version of the library once its loaded using one of its functions. }
 function FindLinuxLibrary(ALinkerName: string; AMinimumVersion: integer = 0): string;
 
+{* Same as FindLinuxLibrary, using the text provided by _ldconfig -p_. The name may
+  contain a version, which is then the minimum. Versions can have several parts, for
+  example libjxl.so.0.11, which is newer than libjxl.so.0.9 }
+function FindLibraryInCache(const ACacheText: string; ALinkerName: string;
+  AMinimumVersion: integer = 0): string;
+
 implementation
 
 uses process;
@@ -104,64 +110,112 @@ begin
   result := true;
 end;
 
+{ Only nonempty decimal components separated by single dots are valid. }
+function IsVersion(const AText: string): boolean;
+var
+  c: char;
+begin
+  result := false;
+  for c in AText do
+    if c in ['0'..'9'] then result := true
+    else if (c = '.') and result then result := false
+    else exit(false);
+end;
+
+{ Compare decimal components by significant length, then by digits, as in darwinlib. }
+function NextPart(var AVersion: string): string;
+var
+  p, first: integer;
+begin
+  p := pos('.', AVersion);
+  if p = 0 then p := length(AVersion)+1;
+  first := 1;
+  while (first < p-1) and (AVersion[first] = '0') do inc(first);
+  result := copy(AVersion, first, p-first);
+  delete(AVersion, 1, p);
+end;
+
+function CompareVersions(A, B: string): integer;
+var
+  partA, partB: string;
+begin
+  while (A <> '') and (B <> '') do
+  begin
+    partA := NextPart(A);
+    partB := NextPart(B);
+    result := length(partA) - length(partB);
+    if result <> 0 then exit;
+    result := CompareStr(partA, partB);
+    if result <> 0 then exit;
+  end;
+  result := length(A) - length(B);
+end;
+
 function FindLinuxLibrary(ALinkerName: string; AMinimumVersion: integer): string;
+var
+  cacheText: string;
+begin
+  RunCommand(FindBinPath('ldconfig'), ['-p'], cacheText, []);
+  result := FindLibraryInCache(cacheText, ALinkerName, AMinimumVersion);
+end;
+
+function FindLibraryInCache(const ACacheText: string; ALinkerName: string;
+  AMinimumVersion: integer): string;
 const
+  Extension = '.so.';
   OpenBracket = ' (';
   Arrow = ') => ';
 var
-  dataText, s, fileName, flags, path, versionStr: string;
-  dataList, flagList: TStringList;
-  openBracketPos, arrowPos, posDot: SizeInt;
-  versionInt, errPos, i: integer;
-  maxVersionInt: integer;
+  s, fileName, version, bestVersion: string;
+  cache, flags: TStringList;
+  openBracketPos, arrowPos, extPos: SizeInt;
+  i, comparison: integer;
 begin
-  versionStr := copy(ExtractFileExt(ALinkerName), 2);
-  val(versionStr, versionInt, errPos);
-  if errPos = 0 then
-  begin
-    if AMinimumVersion = 0 then AMinimumVersion := versionInt;
-    ALinkerName := ChangeFileExt(ALinkerName,'');
-  end;
   result := '';
-  maxVersionInt := AMinimumVersion-1;
-  RunCommand(FindBinPath('ldconfig'), ['-p'], dataText, []);
-  dataList := TStringList.Create;
-  dataList.Text := dataText;
-  flagList := TStringList.Create;
-  for i := 0 to dataList.Count-1 do
+  bestVersion := '';
+  extPos := pos(Extension, ALinkerName);
+  if extPos <> 0 then
   begin
-    s := dataList[i];
-    openBracketPos := pos(OpenBracket, s);
-    arrowPos := pos(Arrow,s);
-    if (openBracketPos <> 0) and (arrowPos <> 0) then
+    version := copy(ALinkerName, extPos+length(Extension));
+    if IsVersion(version) then
     begin
-      fileName := trim(copy(s,1,openBracketPos-1));
-      if fileName.StartsWith(ALinkerName+'.') then
-      begin
-        versionStr := copy(fileName, length(ALinkerName)+2, length(fileName)-length(ALinkerName)-1);
-        posDot := pos('.', versionStr);
-        if posDot > 0 then versionStr := copy(versionStr, posDot-1);
-        val(versionStr, versionInt, errPos);
-        if errPos = 0 then
-        begin
-          flags := copy(s, openBracketPos+length(OpenBracket), arrowPos-openBracketPos-length(OpenBracket));
-          flagList.CommaText := flags;
-          if IsTargetArchitecture(flagList) then
-          begin
-            path := copy(s, arrowPos+length(Arrow), length(s)-arrowPos-length(Arrow)+1);
-            if versionInt > maxVersionInt then
-            begin
-              maxVersionInt := versionInt;
-              result := path;
-            end;
-          end;
-        end;
-      end;
+      bestVersion := version;
+      ALinkerName := copy(ALinkerName, 1, extPos+length(Extension)-2);
     end;
   end;
-  flagList.Free;
-  dataList.Free;
+  if AMinimumVersion > 0 then bestVersion := IntToStr(AMinimumVersion);
+
+  cache := TStringList.Create;
+  flags := TStringList.Create;
+  try
+    cache.Text := ACacheText;
+    for i := 0 to cache.Count-1 do
+    begin
+      s := cache[i];
+      openBracketPos := pos(OpenBracket, s);
+      arrowPos := pos(Arrow, s);
+      if (openBracketPos = 0) or (arrowPos = 0) then continue;
+
+      fileName := trim(copy(s, 1, openBracketPos-1));
+      if not fileName.StartsWith(ALinkerName+'.') then continue;
+      version := copy(fileName, length(ALinkerName)+2);
+      if not IsVersion(version) then continue;
+
+      // the minimum version is accepted, then only newer ones
+      comparison := CompareVersions(version, bestVersion);
+      if (comparison < 0) or ((comparison = 0) and (result <> '')) then continue;
+
+      flags.CommaText := copy(s, openBracketPos+length(OpenBracket),
+        arrowPos-openBracketPos-length(OpenBracket));
+      if not IsTargetArchitecture(flags) then continue;
+
+      bestVersion := version;
+      result := copy(s, arrowPos+length(Arrow));
+    end;
+  finally
+    flags.Free;
+    cache.Free;
+  end;
 end;
 
 end.
-

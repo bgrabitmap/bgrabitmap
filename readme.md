@@ -16,6 +16,6 @@ Files:
 Useful binaries for Windows:
 - [WebP DLLs](libwebp/)
 - [JPEG XL DLLs](libjxl/)
-- [AVIF Dlls](https://github.com/bgrabitmap/bgrabitmap/files/12566323/libavif_windows_dlls_ver_1_0_1-1.zip)
+- [AVIF DLLs](libavif/)
 
 ![BGRA Controls](doc/img/bgrabitmap.jpg)

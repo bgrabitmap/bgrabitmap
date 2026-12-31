@@ -59,7 +59,7 @@ function IsJxlSignature(const ABuffer; ACount: integer): boolean;
 
 implementation
 
-uses Classes, Math, libjxl,
+uses Classes, Math, libjxl, libjxlthreads,
   BGRABitmap; // Initializes BGRABitmapFactory for standalone FPImage use.
 
 function IsJxlSignature(const ABuffer; ACount: integer): boolean;
@@ -168,7 +168,7 @@ begin
       try
         dec := JxlDecoderCreate(nil);
         if dec = nil then raise exception.Create('Cannot create JPEG XL decoder');
-        if LibJxlThreadsAvailable and Assigned(JxlDecoderSetParallelRunner) then
+        if Assigned(JxlDecoderSetParallelRunner) and NeedLibJxlThreads then
         begin
           runner := JxlThreadParallelRunnerCreate(nil, JxlThreadParallelRunnerDefaultNumWorkerThreads());
           if runner <> nil then

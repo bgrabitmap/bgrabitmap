@@ -1042,15 +1042,23 @@ var
   decoder: PavifDecoder;
   res: avifResult;
   decoderWrap: TDecoderBase;
+  Mask: TFPUExceptionMask;
 begin
   result := Point(0, 0);
   decoderWrap:= nil;
   decoder := TAvifReader.CreateDecoder;
   try
-    decoderWrap:=TDecoderFactory(decoder);
-    res := avifDecoderSetIOStream(decoderWrap, aStream);
-    if res = AVIF_RESULT_OK then
-      result := AvifDecodeImageSize(decoderWrap);
+    Mask := AvifEnterLibrary;
+    try
+      decoderWrap:=TDecoderFactory(decoder);
+      res := avifDecoderSetIOStream(decoderWrap, aStream);
+      if res = AVIF_RESULT_OK then
+        result := AvifDecodeImageSize(decoderWrap);
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
   finally
     decoderWrap.Free;
     TAvifReader.DestroyDecoder(decoder);
@@ -1062,6 +1070,7 @@ var
   decoder: PavifDecoder;
   res: avifResult;
   decoderWrap: TDecoderBase;
+  Mask: TFPUExceptionMask;
 begin
   decoderWrap:= nil;
   decoder := TAvifReader.CreateDecoder;
@@ -1073,11 +1082,18 @@ begin
     // decoder^.imageSizeLimit := AVIF_DEFAULT_IMAGE_SIZE_LIMIT;
     // decoder^.strictFlags := UInt32( AVIF_STRICT_ENABLED);
     // decoder^.allowProgressive := AVIF_FALSE;
-    res := avifDecoderSetIOStream(decoderWrap, aStream);
-    if res = AVIF_RESULT_OK then
-      AvifDecode(decoderWrap, aBitmap)
-    else
-      raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+    Mask := AvifEnterLibrary;
+    try
+      res := avifDecoderSetIOStream(decoderWrap, aStream);
+      if res = AVIF_RESULT_OK then
+        AvifDecode(decoderWrap, aBitmap)
+      else
+        raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
   finally
     decoderWrap.Free;
     TAvifReader.DestroyDecoder(decoder);
@@ -1101,6 +1117,7 @@ var
   decoder: PavifDecoder;
   res: avifResult;
   decoderWrap: TDecoderBase;
+  Mask: TFPUExceptionMask;
 begin
   decoderWrap := nil;
   decoder := TAvifReader.CreateDecoder;
@@ -1112,11 +1129,18 @@ begin
     // decoder^.imageSizeLimit := AVIF_DEFAULT_IMAGE_SIZE_LIMIT;
     // decoder^.strictFlags := UInt32( AVIF_STRICT_ENABLED);
     // decoder^.allowProgressive := AVIF_FALSE;
-    res := avifDecoderSetIOFile(decoder, pansichar(AFilename));
-    if res = AVIF_RESULT_OK then
-      AvifDecode(decoderWrap, aBitmap)
-    else
-      raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+    Mask := AvifEnterLibrary;
+    try
+      res := avifDecoderSetIOFile(decoder, pansichar(AFilename));
+      if res = AVIF_RESULT_OK then
+        AvifDecode(decoderWrap, aBitmap)
+      else
+        raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
   finally
     decoderWrap.Free;
     TAvifReader.DestroyDecoder(decoder);
@@ -1128,6 +1152,7 @@ var
   decoder: PavifDecoder;
   res: avifResult;
   decoderWrap: TDecoderBase;
+  Mask: TFPUExceptionMask;
 begin
   decoderWrap := nil;
   decoder := TAvifReader.CreateDecoder;
@@ -1139,11 +1164,18 @@ begin
     // decoder^.imageSizeLimit := AVIF_DEFAULT_IMAGE_SIZE_LIMIT;
     // decoder^.strictFlags := UInt32( AVIF_STRICT_ENABLED);
     // decoder^.allowProgressive := AVIF_FALSE;
-    res := avifDecoderSetIOMemory(decoder, AData, ASize);
-    if res = AVIF_RESULT_OK then
-      AvifDecode(decoderWrap, aBitmap)
-    else
-      raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+    Mask := AvifEnterLibrary;
+    try
+      res := avifDecoderSetIOMemory(decoder, AData, ASize);
+      if res = AVIF_RESULT_OK then
+        AvifDecode(decoderWrap, aBitmap)
+      else
+        raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
   finally
     decoderWrap.Free;
     TAvifReader.DestroyDecoder(decoder);
@@ -1324,20 +1356,31 @@ procedure TAvifReader.Init(AStream: TStream; AStreamOwned: boolean);
 var
   res: avifResult;
   lDecoderWrap : TDecoderBase;
+  errorMessage: string;
+  Mask: TFPUExceptionMask;
 begin
   FStream := AStream;
   FStreamOwned:= AStreamOwned;
   FDecoder := CreateDecoder;
   lDecoderWrap := TDecoderFactory(FDecoder);
   FDecoderWrap := lDecoderWrap;
-  res := avifDecoderSetIOStream(lDecoderWrap, AStream);
-  if res = AVIF_RESULT_OK then
-    res := avifDecoderParse(lDecoderWrap.GetDecoder);
-  if res <> AVIF_RESULT_OK then
-  begin
-    Close;
-    raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+  Mask := AvifEnterLibrary;
+  try
+    res := avifDecoderSetIOStream(lDecoderWrap, AStream);
+    if res = AVIF_RESULT_OK then
+      res := avifDecoderParse(lDecoderWrap.GetDecoder);
+    if res <> AVIF_RESULT_OK then
+    begin
+      // Close may unload the library that owns the error string.
+      errorMessage := avifResultToString(res);
+      Close;
+      raise EAvifException.Create('Avif Error: ' + errorMessage);
+    end;
+  except
+    AvifLeaveLibrary(Mask);
+    raise;
   end;
+  AvifLeaveLibrary(Mask);
 end;
 
 procedure TAvifReader.Close;
@@ -1357,12 +1400,21 @@ begin
 end;
 
 class function TAvifReader.CreateDecoder: PavifDecoder;
+var
+  Mask: TFPUExceptionMask;
 begin
   result := nil;
   if not LibAvifLoad then
-    raise EAvifException.Create('Cannot load libavif');
+    raise EAvifException.Create('Cannot load libavif (version 0.8.4 or later required)');
   try
-    result := avifDecoderCreate();
+    Mask := AvifEnterLibrary;
+    try
+      result := avifDecoderCreate();
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
   finally
     if not Assigned(result) then
       LibAvifUnload;
@@ -1372,9 +1424,18 @@ begin
 end;
 
 class procedure TAvifReader.DestroyDecoder(var ADecoder: PavifDecoder);
+var
+  Mask: TFPUExceptionMask;
 begin
   if not Assigned(ADecoder) then exit;
-  avifDecoderDestroy(ADecoder);
+  Mask := AvifEnterLibrary;
+  try
+    avifDecoderDestroy(ADecoder);
+  except
+    AvifLeaveLibrary(Mask);
+    raise;
+  end;
+  AvifLeaveLibrary(Mask);
   ADecoder := nil;
   LibAvifUnload;
 end;
@@ -1383,30 +1444,38 @@ function TAvifReader.GetNextImage(AOutBitmap: TBGRACustomBitmap): boolean;
 var
   image: PAvifImage;
   res: avifResult;
+  Mask: TFPUExceptionMask;
 begin
   Result := False;
   FImageDurationSeconds := 0;
   FImageDurationTimescales := 0;
   if (AOutBitmap = nil) or (ImageIndex >= (ImageCount - 1)) then
     Exit;
-  res := avifDecoderNextImage(TDecoderBase(FDecoderWrap).GetDecoder);
-  if res = AVIF_RESULT_OK then
-  begin
-    image := TDecoderBase(FDecoderWrap).GetImage;
-    if image = nil then
-      raise EAvifException.Create('No image data recieved from AVIF library.');
-    AvifImageToBGRABitmap(image, aOutBitmap);
-    FImageDurationSeconds := TDecoderBase(FDecoderWrap).GetImageDurationSeconds;
-    FImageDurationTimescales := TDecoderBase(FDecoderWrap).GetImageDurationTimescales;
-    if ImageIndex = 0 then
+  Mask := AvifEnterLibrary;
+  try
+    res := avifDecoderNextImage(TDecoderBase(FDecoderWrap).GetDecoder);
+    if res = AVIF_RESULT_OK then
     begin
-      FWidth := aOutBitmap.Width;
-      FHeight := aOutBitmap.Height;
-    end;
-    Result := True;
-  end
-  else
-    raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+      image := TDecoderBase(FDecoderWrap).GetImage;
+      if image = nil then
+        raise EAvifException.Create('No image data recieved from AVIF library.');
+      AvifImageToBGRABitmap(image, aOutBitmap);
+      FImageDurationSeconds := TDecoderBase(FDecoderWrap).GetImageDurationSeconds;
+      FImageDurationTimescales := TDecoderBase(FDecoderWrap).GetImageDurationTimescales;
+      if ImageIndex = 0 then
+      begin
+        FWidth := aOutBitmap.Width;
+        FHeight := aOutBitmap.Height;
+      end;
+      Result := True;
+    end
+    else
+      raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+  except
+    AvifLeaveLibrary(Mask);
+    raise;
+  end;
+  AvifLeaveLibrary(Mask);
 end;
 
 function TAvifReader.GetNthImage(AOutBitmap: TBGRACustomBitmap;
@@ -1414,30 +1483,38 @@ function TAvifReader.GetNthImage(AOutBitmap: TBGRACustomBitmap;
 var
   image: PAvifImage;
   res: avifResult;
+  Mask: TFPUExceptionMask;
 begin
   Result := False;
   FImageDurationSeconds := 0;
   FImageDurationTimescales := 0;
   if (AOutBitmap = nil) or (aImageIndex >= ImageCount) then
     Exit;
-  res := avifDecoderNthImage(TDecoderBase(FDecoderWrap).GetDecoder, aImageIndex);
-  if res = AVIF_RESULT_OK then
-  begin
-    image := TDecoderBase(FDecoderWrap).GetImage;
-    if image = nil then
-      raise EAvifException.Create('No image data recieved from AVIF library.');
-    AvifImageToBGRABitmap(image, aOutBitmap);
-    FImageDurationSeconds := TDecoderBase(FDecoderWrap).GetImageDurationSeconds;
-    FImageDurationTimescales := TDecoderBase(FDecoderWrap).GetImageDurationTimescales;
-    if ImageIndex = 0 then
+  Mask := AvifEnterLibrary;
+  try
+    res := avifDecoderNthImage(TDecoderBase(FDecoderWrap).GetDecoder, aImageIndex);
+    if res = AVIF_RESULT_OK then
     begin
-      FWidth := aOutBitmap.Width;
-      FHeight := aOutBitmap.Height;
-    end;
-    Result := True;
-  end
-  else
-    raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+      image := TDecoderBase(FDecoderWrap).GetImage;
+      if image = nil then
+        raise EAvifException.Create('No image data recieved from AVIF library.');
+      AvifImageToBGRABitmap(image, aOutBitmap);
+      FImageDurationSeconds := TDecoderBase(FDecoderWrap).GetImageDurationSeconds;
+      FImageDurationTimescales := TDecoderBase(FDecoderWrap).GetImageDurationTimescales;
+      if ImageIndex = 0 then
+      begin
+        FWidth := aOutBitmap.Width;
+        FHeight := aOutBitmap.Height;
+      end;
+      Result := True;
+    end
+    else
+      raise EAvifException.Create('Avif Error: ' + avifResultToString(res));
+  except
+    AvifLeaveLibrary(Mask);
+    raise;
+  end;
+  AvifLeaveLibrary(Mask);
 end;
 
 procedure TAvifReader.SetDecoder(ACodec: avifCodecChoice);
@@ -1517,17 +1594,27 @@ end;
 procedure TAvifWriter.EncoderFinish;
 var
   finishResult: avifResult;
+  Mask: TFPUExceptionMask;
 begin
   if Assigned(FEncoder) then
   begin
     try
       if FImagesCount > 0 then
       begin
-        finishResult := avifEncoderFinish(FEncoder, @FAvifOutput);
+        Mask := AvifEnterLibrary;
+        try
+          finishResult := avifEncoderFinish(FEncoder, @FAvifOutput);
+        except
+          AvifLeaveLibrary(Mask);
+          raise;
+        end;
+        AvifLeaveLibrary(Mask);
         if finishResult <> AVIF_RESULT_OK then
           raise EAvifException.Create('Failed to finish encode: ' + avifResultToString(finishResult));
       end;
     finally
+      // The output outlives the encoder and must be freed by the same library.
+      if FAvifOutput.Data <> nil then LibAvifLoad;
       DestroyEncoder(FEncoder);
       FreeAndNil(FEncoderWrap);
     end;
@@ -1561,19 +1648,34 @@ begin
   try
     EncoderFinish;
   finally
-    if LibAvifLoaded then
-      avifRWDataFree(@FAvifOutput);
+    if FAvifOutput.Data <> nil then
+    begin
+      try
+        avifRWDataFree(@FAvifOutput);
+      finally
+        LibAvifUnload;
+      end;
+    end;
   end;
   inherited Destroy;
 end;
 
 class function TAvifWriter.CreateEncoder: PAvifEncoder;
+var
+  Mask: TFPUExceptionMask;
 begin
   result := nil;
   if not LibAvifLoad then
-    raise EAvifException.Create('Cannot load libavif');
+    raise EAvifException.Create('Cannot load libavif (version 0.8.4 or later required)');
   try
-    result := avifEncoderCreate();
+    Mask := AvifEnterLibrary;
+    try
+      result := avifEncoderCreate();
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
   finally
     if not Assigned(result) then
       LibAvifUnload;
@@ -1583,9 +1685,18 @@ begin
 end;
 
 class procedure TAvifWriter.DestroyEncoder(var AEncoder: PAvifEncoder);
+var
+  Mask: TFPUExceptionMask;
 begin
   if not Assigned(AEncoder) then exit;
-  avifEncoderDestroy(AEncoder);
+  Mask := AvifEnterLibrary;
+  try
+    avifEncoderDestroy(AEncoder);
+  except
+    AvifLeaveLibrary(Mask);
+    raise;
+  end;
+  AvifLeaveLibrary(Mask);
   AEncoder := nil;
   LibAvifUnload;
 end;
@@ -1599,9 +1710,11 @@ var
   convertResult, addImageResult: avifResult;
   durationTimescales: uint64;
   imageFlags: uint32;
+  Mask: TFPUExceptionMask;
 begin
   if (FImagesCount > 0) and FOnlyOneImage then
     raise EAvifException.Create('Only one image is allowed. ');
+  image := nil;
   rgbImageWrap := nil;
   imageWrap := nil;
   try
@@ -1658,21 +1771,28 @@ begin
       imageWrap.SetTransformFlags(imageWrap.GetTransformFlags + uint32(AVIF_TRANSFORM_IMIR));
       imageWrap.SetImirMode(0);
     end;
-    convertResult := avifImageRGBToYUV(image, rgbImageWrap.GetRgbImage);
-    if convertResult <> AVIF_RESULT_OK then
-      raise EAvifException.Create('Failed to convert to YUV(A): ' + avifResultToString(convertResult));
+    Mask := AvifEnterLibrary;
+    try
+      convertResult := avifImageRGBToYUV(image, rgbImageWrap.GetRgbImage);
+      if convertResult <> AVIF_RESULT_OK then
+        raise EAvifException.Create('Failed to convert to YUV(A): ' + avifResultToString(convertResult));
 
-    if Timescale <> 0 then
-      durationTimescales := Trunc(((ADurationMs / 1000) * Timescale) + 0.5)
-    else
-      durationTimescales := 1;
-    if durationTimescales < 1 then
-      durationTimescales := 1;
+      if Timescale <> 0 then
+        durationTimescales := Trunc(((ADurationMs / 1000) * Timescale) + 0.5)
+      else
+        durationTimescales := 1;
+      if durationTimescales < 1 then
+        durationTimescales := 1;
 
-    imageFlags := uint32(AVIF_ADD_IMAGE_FLAG_NONE);
-    if FOnlyOneImage then
-      imageFlags := uint32(AVIF_ADD_IMAGE_FLAG_SINGLE);
-    addImageResult := avifEncoderAddImage(FEncoder, image, durationTimescales, imageFlags);
+      imageFlags := uint32(AVIF_ADD_IMAGE_FLAG_NONE);
+      if FOnlyOneImage then
+        imageFlags := uint32(AVIF_ADD_IMAGE_FLAG_SINGLE);
+      addImageResult := avifEncoderAddImage(FEncoder, image, durationTimescales, imageFlags);
+    except
+      AvifLeaveLibrary(Mask);
+      raise;
+    end;
+    AvifLeaveLibrary(Mask);
     if addImageResult <> AVIF_RESULT_OK then
       raise EAvifException.Create('Failed to add image to encoder: ' + avifResultToString(addImageResult));
     Inc(FImagesCount);

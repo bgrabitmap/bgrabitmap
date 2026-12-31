@@ -312,6 +312,9 @@ end;
 
 procedure CheckLoader;
 begin
+  LibWebPDemuxFilename := 'missing-libwebpdemux-for-test.so';
+  Require(not LibWebPDemuxLoad, 'Missing chosen demux must not trigger a search');
+  LibWebPDemuxFilename := '';
   Require(LibWebPDemuxLoad, 'libwebpdemux could not be found');
   Require(LibWebPDemuxLoaded, 'libwebpdemux not reported as loaded');
   Require(LibWebPDemuxVersionString <> '', 'Empty libwebpdemux version');
@@ -324,6 +327,9 @@ begin
   Require(not LibWebPDemuxLoad('missing-libwebpdemux-for-test.so'), 'Missing library loaded');
   Require(not LibWebPDemuxLoaded, 'Missing library reported as loaded');
 
+  LibWebPMuxFilename := 'missing-libwebpmux-for-test.so';
+  Require(not LibWebPMuxLoad, 'Missing chosen mux must not trigger a search');
+  LibWebPMuxFilename := '';
   Require(LibWebPMuxLoad, 'libwebpmux could not be found');
   Require(LibWebPMuxLoaded, 'libwebpmux not reported as loaded');
   Require(LibWebPMuxVersionString <> '', 'Empty libwebpmux version');

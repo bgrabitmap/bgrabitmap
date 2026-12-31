@@ -7,9 +7,10 @@
   All rights reserved, distributed under a BSD-style license. Only the subset
   of the API needed to encode animations (WebPAnimEncoder) is declared here.
 
-  Requires libwebpmux 0.5 or later. This library is separate from libwebp:
+  Requires libwebpmux 0.3 or later (libwebp 0.5 or later). This library is separate from libwebp:
   it is only needed to write animated WebP files. Frames are provided as
   TWebPPicture and encoded with TWebPConfig, both from the libwebp unit. }
+
 unit libwebpmux;
 
 {$mode objfpc}{$H+}
@@ -21,15 +22,37 @@ interface
 uses
   dynlibs, libwebp;
 
+const
+  {** Usual name of the library, searched if LibWebPMuxFilename is empty }
+  LibWebPMuxDefaultFilename =
+  {$IF defined(WINDOWS)}
+    LibWebPDefaultFilename // the DLL provided with BGRABitmap contains all the libraries
+  {$ELSEIF defined(DARWIN)}
+    'libwebpmux.3.dylib'
+  {$ELSEIF defined(BSD)}
+    'libwebpmux.so'
+  {$ELSE}
+    'libwebpmux.so.3'
+  {$ENDIF};
+
 var
-  {** Name of the library to load. If empty, a list of usual names is tried
-    (on Windows, only LibWebPFilename, as the DLL provided with BGRABitmap
-    contains all the libraries) }
+  {** Name or full path of the library to load, used by the reader, the writer and
+    LibWebPMuxLoad without parameter. If it is empty, the usual names are
+    searched (on Windows: libwebp64.dll or libwebp32.dll, then libwebp.dll, first
+    beside the executable, then in the search path of Windows). Otherwise, only
+    this name is tried, except on Linux and macOS: if it has no path and is not
+    suitable, an installed version that is the same or newer is searched.
+    It does not depend on LibWebPFilename: if a single DLL contains all the
+    libraries, set all the names }
   LibWebPMuxFilename: string = '';
 
 const
   {** Version of the mux ABI the declarations below correspond to (MAJOR(8b) + MINOR(8b)) }
   WEBP_MUX_ABI_VERSION = $0109;
+
+  {** Minimum version supported (encoded as (major shl 16) or (minor shl 8) or revision).
+      libwebpmux has its own numbering before 1.0: libwebp 0.5.0 provides version 0.3.0 }
+  LibWebPMuxMinimumVersion = $000300;
 
 type
   {** Opaque animation encoder }
@@ -55,21 +78,27 @@ type
 var
   {** Version of the library (encoded as (major shl 16) or (minor shl 8) or revision) }
   WebPGetMuxVersion: function: LongInt; cdecl;
+
   WebPAnimEncoderOptionsInitInternal: function(enc_options: PWebPAnimEncoderOptions;
     abi_version: LongInt): LongInt; cdecl;
+
   WebPAnimEncoderNewInternal: function(width, height: LongInt;
     const enc_options: PWebPAnimEncoderOptions; abi_version: LongInt): PWebPAnimEncoder; cdecl;
+
   {** Encodes a frame of the size of the canvas and adds it to the animation.
       The duration of a frame is the timestamp of the next frame minus its timestamp.
       The last call must be with _frame_ = nil to set the duration of the last frame.
       Returns non-zero on success (otherwise frame^.error_code is set) }
   WebPAnimEncoderAdd: function(enc: PWebPAnimEncoder; frame: PWebPPicture;
     timestamp_ms: LongInt; const config: PWebPConfig): LongInt; cdecl;
+
   {** Assembles the frames into a WebP bitstream, to be freed with WebPDataClear.
       Returns non-zero on success }
   WebPAnimEncoderAssemble: function(enc: PWebPAnimEncoder; webp_data: PWebPData): LongInt; cdecl;
+
   {** Error message of the last call, owned by the encoder }
   WebPAnimEncoderGetError: function(enc: PWebPAnimEncoder): PAnsiChar; cdecl;
+
   {** Frees the encoder }
   WebPAnimEncoderDelete: procedure(enc: PWebPAnimEncoder); cdecl;
 
@@ -78,27 +107,36 @@ var
 
 {** Initializes the options before modification. Returns 0 in case of version mismatch }
 function WebPAnimEncoderOptionsInit(enc_options: PWebPAnimEncoderOptions): LongInt;
+
 {** Creates an encoder for a canvas of the given size. _enc_options_ can be nil
     (default options). Returns nil on error }
 function WebPAnimEncoderNew(width, height: LongInt;
   const enc_options: PWebPAnimEncoderOptions): PWebPAnimEncoder;
+
 {** Frees the data returned by WebPAnimEncoderAssemble }
 procedure WebPDataClear(var webp_data: WebPData);
 
 function LibWebPMuxLoaded: boolean;
+
 {** Acquires a single shared writer reference until unit finalization.
     Raises an exception if the library cannot be loaded }
 procedure NeedLibWebPMux;
-{** Loads the library. Returns True if loaded and all required functions are present }
+
+{** Loads the library. Returns True if loaded and all required functions are present.
+    If libfilename is specified, it is used instead of
+    LibWebPMuxFilename, with the same rules, and the variable is not changed.
+    If the library is already loaded, the parameter is ignored }
 function LibWebPMuxLoad(const libfilename: string = ''): boolean;
+
 {** Unloads the library when the reference count reaches zero }
 procedure LibWebPMuxUnload;
+
 {** Version as a string (major.minor.revision) }
 function LibWebPMuxVersionString: string;
 
 implementation
 
-uses SysUtils;
+uses SysUtils, BGRADynLib;
 
 var
   LoaderLock: TRTLCriticalSection;
@@ -130,45 +168,24 @@ begin
   webp_data.size := 0;
 end;
 
-function TryLoad(const AName: string): TLibHandle;
-begin
-  result := dynlibs.NilHandle;
-  if AName = '' then exit;
-  {$IFDEF WINDOWS}
-  if (Pos(PathDelim, AName) = 0) then
-  begin
-    result := DynLibs.SafeLoadLibrary(ExtractFilePath(ParamStr(0)) + AName);
-    if result <> dynlibs.NilHandle then exit;
-  end;
-  {$ENDIF}
-  result := DynLibs.SafeLoadLibrary(AName);
-end;
-
-{ Returns the list of library names to try }
+{ Loader: candidate names }
 function CandidateNames: TStringArray;
 begin
   {$IF defined(WINDOWS)}
   // the DLL provided in the libwebp folder of the repository contains libwebp,
-  // libwebpdemux and libwebpmux
-  result := [LibWebPFilename, AlternateLibWebPFilename];
+  // libwebpdemux and libwebpmux, then the name without 32/64 suffix
+  result := [LibWebPDefaultFilename, AlternateLibWebPFilename];
   {$ELSEIF defined(DARWIN)}
-  result := ['/opt/homebrew/lib/libwebpmux.dylib',
-             '/usr/local/lib/libwebpmux.dylib',
-             '/opt/local/lib/libwebpmux.dylib',
-             'libwebpmux.3.dylib', 'libwebpmux.dylib'];
-  {$ELSEIF defined(BSD)}
-  result := ['libwebpmux.so', 'libwebpmux.so.3'];
-  {$ELSE}
+  result := ['libwebpmux.3.dylib', 'libwebpmux.dylib'];
+  {$ELSEIF defined(LINUX)}
   result := ['libwebpmux.so.3', 'libwebpmux.so'];
+  {$ELSE}
+  // sonames depend on the system, so the name without version comes first
+  result := ['libwebpmux.so', 'libwebpmux.so.3'];
   {$ENDIF}
 end;
 
-function GetProc(AHandle: TLibHandle; const AName: string): Pointer;
-begin
-  if AHandle = dynlibs.NilHandle then exit(nil);
-  result := DynLibs.GetProcedureAddress(AHandle, PChar(AName));
-end;
-
+{ Loader: symbol binding }
 procedure LoadFunctions(AHandle: TLibHandle);
 begin
   Pointer(WebPGetMuxVersion) := GetProc(AHandle, 'WebPGetMuxVersion');
@@ -182,6 +199,7 @@ begin
   Pointer(MuxWebPFree) := GetProc(AHandle, 'WebPFree');
 end;
 
+{ Loader: compatibility }
 function RequiredFunctionsAssigned: boolean;
 begin
   result := Assigned(WebPGetMuxVersion) and
@@ -190,6 +208,14 @@ begin
     Assigned(WebPAnimEncoderGetError) and Assigned(WebPAnimEncoderDelete);
 end;
 
+{ Checks the functions, then the version }
+function IsSuitable: boolean;
+begin
+  if not RequiredFunctionsAssigned then exit(false);
+  result := WebPGetMuxVersion() >= LibWebPMuxMinimumVersion;
+end;
+
+{ Loader: status }
 function LibWebPMuxLoaded: boolean;
 begin
   EnterCriticalSection(LoaderLock);
@@ -214,51 +240,11 @@ begin
   result := IntToStr((v shr 16) and $ff) + '.' + IntToStr((v shr 8) and $ff) + '.' + IntToStr(v and $ff);
 end;
 
-procedure InternalUnload;
-begin
-  if LibWebPMuxHandle <> dynlibs.NilHandle then
-  begin
-    DynLibs.UnloadLibrary(LibWebPMuxHandle);
-    LibWebPMuxHandle := dynlibs.NilHandle;
-  end;
-  LoadFunctions(dynlibs.NilHandle);
-end;
-
+{ Loader: lifetime }
 function InternalLoad(const libfilename: string): boolean;
-var
-  names: TStringArray;
-  i: integer;
 begin
-  if LibWebPMuxHandle <> dynlibs.NilHandle then
-  begin
-    Inc(LibWebPMuxRefCount);
-    exit(true);
-  end;
-
-  if libfilename <> '' then
-    LibWebPMuxHandle := TryLoad(libfilename)
-  else if LibWebPMuxFilename <> '' then
-    LibWebPMuxHandle := TryLoad(LibWebPMuxFilename)
-  else
-  begin
-    names := CandidateNames;
-    for i := 0 to high(names) do
-    begin
-      LibWebPMuxHandle := TryLoad(names[i]);
-      if LibWebPMuxHandle <> dynlibs.NilHandle then break;
-    end;
-  end;
-  if LibWebPMuxHandle = dynlibs.NilHandle then exit(false);
-
-  LoadFunctions(LibWebPMuxHandle);
-  if not RequiredFunctionsAssigned then
-  begin
-    InternalUnload;
-    exit(false);
-  end;
-
-  LibWebPMuxRefCount := 1;
-  result := true;
+  result := AcquireLibrary(LibWebPMuxHandle, LibWebPMuxRefCount, libfilename,
+    LibWebPMuxFilename, LibWebPMuxDefaultFilename, @CandidateNames, @LoadFunctions, @IsSuitable);
 end;
 
 function LibWebPMuxLoad(const libfilename: string): boolean;
@@ -271,26 +257,22 @@ begin
   end;
 end;
 
+function AcquireDefault: boolean;
+begin
+  result := InternalLoad('');
+end;
+
 procedure NeedLibWebPMux;
 begin
-  EnterCriticalSection(LoaderLock);
-  try
-    if CodecReference then exit;
-    if not InternalLoad('') then
-      raise Exception.Create('Cannot load libwebpmux library, needed for animated WebP (version 0.5 or later)');
-    CodecReference := true;
-  finally
-    LeaveCriticalSection(LoaderLock);
-  end;
+  NeedCodecReference(LoaderLock, CodecReference, @AcquireDefault,
+    'Cannot load libwebpmux (libwebp 0.5 or later required)');
 end;
 
 procedure LibWebPMuxUnload;
 begin
   EnterCriticalSection(LoaderLock);
   try
-    if LibWebPMuxRefCount <= Ord(CodecReference) then exit;
-    dec(LibWebPMuxRefCount);
-    if LibWebPMuxRefCount = 0 then InternalUnload;
+    ReleaseLibrary(LibWebPMuxHandle, LibWebPMuxRefCount, CodecReference, @LoadFunctions);
   finally
     LeaveCriticalSection(LoaderLock);
   end;
@@ -298,11 +280,8 @@ end;
 
 initialization
   InitCriticalSection(LoaderLock);
+
 finalization
-  if CodecReference then
-  begin
-    CodecReference := false;
-    LibWebPMuxUnload;
-  end;
+  FinalizeCodecReference(CodecReference, @LibWebPMuxUnload);
   DoneCriticalSection(LoaderLock);
 end.
