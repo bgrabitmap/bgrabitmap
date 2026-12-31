@@ -110,41 +110,45 @@ begin
   result := true;
 end;
 
-{ Extracts the first number of a version like 0.11. Returns False if it is not valid }
-function ExtractVersionPart(var AVersion: string; out AValue: integer): boolean;
+{ Only nonempty decimal components separated by single dots are valid. }
+function IsVersion(const AText: string): boolean;
 var
-  posDot, errPos: integer;
+  c: char;
 begin
-  posDot := pos('.', AVersion);
-  if posDot = 0 then posDot := length(AVersion)+1;
-  val(copy(AVersion, 1, posDot-1), AValue, errPos);
-  result := (errPos = 0) and (AValue >= 0) and (posDot <> length(AVersion));
-  delete(AVersion, 1, posDot);
+  result := false;
+  for c in AText do
+    if c in ['0'..'9'] then result := true
+    else if (c = '.') and result then result := false
+    else exit(false);
 end;
 
-function IsVersion(AText: string): boolean;
+{ Compare decimal components by significant length, then by digits, as in darwinlib. }
+function NextPart(var AVersion: string): string;
 var
-  value: integer;
+  p, first: integer;
 begin
-  if AText = '' then exit(false);
-  repeat
-    if not ExtractVersionPart(AText, value) then exit(false);
-  until AText = '';
-  result := true;
+  p := pos('.', AVersion);
+  if p = 0 then p := length(AVersion)+1;
+  first := 1;
+  while (first < p-1) and (AVersion[first] = '0') do inc(first);
+  result := copy(AVersion, first, p-first);
+  delete(AVersion, 1, p);
 end;
 
-{ Compares valid versions part by part. Without the last parts, a version is older }
-function CompareVersions(AVersion1, AVersion2: string): integer;
+function CompareVersions(A, B: string): integer;
 var
-  value1, value2: integer;
+  partA, partB: string;
 begin
-  while (AVersion1 <> '') and (AVersion2 <> '') do
+  while (A <> '') and (B <> '') do
   begin
-    ExtractVersionPart(AVersion1, value1);
-    ExtractVersionPart(AVersion2, value2);
-    if value1 <> value2 then exit(value1 - value2);
+    partA := NextPart(A);
+    partB := NextPart(B);
+    result := length(partA) - length(partB);
+    if result <> 0 then exit;
+    result := CompareStr(partA, partB);
+    if result <> 0 then exit;
   end;
-  result := length(AVersion1) - length(AVersion2);
+  result := length(A) - length(B);
 end;
 
 function FindLinuxLibrary(ALinkerName: string; AMinimumVersion: integer): string;
@@ -165,7 +169,7 @@ var
   s, fileName, version, bestVersion: string;
   cache, flags: TStringList;
   openBracketPos, arrowPos, extPos: SizeInt;
-  i: integer;
+  i, comparison: integer;
 begin
   result := '';
   bestVersion := '';
@@ -179,7 +183,7 @@ begin
       ALinkerName := copy(ALinkerName, 1, extPos+length(Extension)-2);
     end;
   end;
-  if AMinimumVersion <> 0 then bestVersion := IntToStr(AMinimumVersion);
+  if AMinimumVersion > 0 then bestVersion := IntToStr(AMinimumVersion);
 
   cache := TStringList.Create;
   flags := TStringList.Create;
@@ -198,8 +202,8 @@ begin
       if not IsVersion(version) then continue;
 
       // the minimum version is accepted, then only newer ones
-      if (CompareVersions(version, bestVersion) < 0) or
-        ((result <> '') and (CompareVersions(version, bestVersion) = 0)) then continue;
+      comparison := CompareVersions(version, bestVersion);
+      if (comparison < 0) or ((comparison = 0) and (result <> '')) then continue;
 
       flags.CommaText := copy(s, openBracketPos+length(OpenBracket),
         arrowPos-openBracketPos-length(OpenBracket));
