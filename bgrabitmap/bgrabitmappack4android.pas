@@ -14,7 +14,7 @@ uses
   BGRAGradients, BGRAGradientScanner, BGRALayers, BGRAMatrix3D, 
   BGRAOpenRaster, BGRAPaintNet, BGRAPath, BGRAPen, BGRAPhongTypes, 
   BGRAPolygon, BGRAPolygonAliased, BGRAResample, BGRAScene3D, 
-  BGRASliceScaling, BGRALightness, BGRASSE, BGRAStreamLayers, BGRATransform,
+  BGRASliceScaling, BGRASSE, BGRAStreamLayers, BGRATransform, 
   BGRAGrayscaleMask, BGRAReadBMP, BGRAReadGif, BGRAReadPCX, BGRAReadPng, 
   BGRAReadPSD, BGRAThumbnail, BGRAReadTGA, BGRAReadJpeg, BGRAReadLzp, 
   UnzipperExt, BGRALzpCommon, BGRAWriteLzp, BGRAReadXPM, BGRAUnits, 
@@ -24,8 +24,8 @@ uses
   BGRANoGUIBitmap, BGRASceneTypes, BGRARenderer3D, BGRAWriteBmpMioMap, 
   BGRASpriteGL, BGRAOpenGLType, BGRACanvasGL, BGRAPhoxo, BGRAFilterScanner, 
   BGRAFilterType, BGRAFilterBlur, BGRAMultiFileType, BGRAWinResource, 
-  BGRAUnicode, BGRAClasses,
-  libjxl, BGRAReadJxl, BGRAWriteJxl, libwebpdemux, libwebpmux, BGRADynLib, libjxlthreads;
+  BGRAUnicode, BGRAClasses, BGRALightness, libjxl, BGRAReadJxl, BGRAWriteJxl, 
+  libwebpdemux, libwebpmux, BGRADynLib, libjxlthreads;
 
 implementation
 
